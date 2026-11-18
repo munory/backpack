@@ -4,7 +4,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../account/account_provider.dart';
 import '../../common/l10n.dart';
-import '../../common/navigation.dart';
 import '../../common/theme.dart';
 import '../../common/weight_format.dart';
 import '../../data/database.dart';
@@ -17,6 +16,7 @@ import '../account/delete_account_dialog.dart';
 import '../account/name_dialog.dart';
 import '../account/sign_in_screen.dart';
 import '../data_transfer/import_screen.dart';
+import 'condition_items_screen.dart';
 
 /// A summary of the whole closet up top, then plain grouped lists: data
 /// (import/export), settings, and about. Settings rows show their current
@@ -206,8 +206,9 @@ class _SummaryCard extends ConsumerWidget {
     final replace = countOf(ItemCondition.needsReplacement);
 
     void openFiltered(ItemCondition condition) {
-      ref.read(inventoryConditionRequestProvider.notifier).state = condition;
-      ref.read(currentTabProvider.notifier).state = 1;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => ConditionItemsScreen(condition: condition)),
+      );
     }
 
     return Container(

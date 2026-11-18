@@ -1537,6 +1537,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No'**
   String get no;
+
+  /// No description provided for @selectedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected: {count}'**
+  String selectedCount(int count);
+
+  /// No description provided for @addToTrip.
+  ///
+  /// In en, this message translates to:
+  /// **'To trip'**
+  String get addToTrip;
+
+  /// No description provided for @move.
+  ///
+  /// In en, this message translates to:
+  /// **'Move'**
+  String get move;
+
+  /// No description provided for @moveToCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to category'**
+  String get moveToCategory;
+
+  /// No description provided for @deleteItemsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {items}?'**
+  String deleteItemsTitle(String items);
 }
 
 class _AppLocalizationsDelegate

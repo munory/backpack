@@ -24,6 +24,7 @@ class PackingScreen extends ConsumerWidget {
     final items = ref.watch(activeTripItemsProvider).value ?? const <Item>[];
     final rows = ref.watch(activeTripRowsProvider).value ?? const <int, TripItem>{};
     final groups = ref.watch(rootCategoryTotalsProvider).where((g) => g.weightGrams > 0);
+    final categories = ref.watch(categoriesProvider).value ?? const <Category>[];
     final db = ref.read(databaseProvider);
 
     bool inBag(Item i) => rows[i.id]?.inBag ?? false;
@@ -79,9 +80,11 @@ class PackingScreen extends ConsumerWidget {
             _Section(
               title: group.title ?? l.uncategorized,
               items: [
+                // Subcategories too: they're in the "N of M" count above, and
+                // the list could never be finished without them.
                 for (final i in items)
                   if (group.category != null
-                      ? i.categoryId == group.category!.id
+                      ? categorySubtreeIds(group.category!.id, categories).contains(i.categoryId)
                       : i.categoryId == null)
                     i,
               ]..sort((a, b) => (inBag(a) ? 1 : 0) - (inBag(b) ? 1 : 0)),

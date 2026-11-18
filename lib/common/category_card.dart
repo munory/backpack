@@ -1,12 +1,47 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/database.dart';
 import 'app_checkbox.dart';
 import 'category_style.dart';
 import 'item_name.dart';
 import 'l10n.dart';
+import 'selection_bar.dart';
 import 'theme.dart';
 import 'weight_format.dart';
+
+/// A subcategory inside a card: its place in the tree and its own items.
+class CategorySection {
+  const CategorySection({required this.category, required this.depth, required this.items});
+
+  final Category category;
+  final int depth;
+  final List<Item> items;
+}
+
+/// The subcategories under [root], parents before children. Empty ones are
+/// left out unless [keepEmpty]: Инвентарь needs them, so they can be edited
+/// or deleted; a trip only shows what's packed.
+List<CategorySection> categorySections(
+  Category root,
+  List<Category> categories,
+  List<Item> items, {
+  bool keepEmpty = false,
+}) {
+  final sections = <CategorySection>[];
+  void visit(int parentId, int depth) {
+    for (final c in categories.where((c) => c.parentId == parentId)) {
+      final own = items.where((i) => i.categoryId == c.id).toList();
+      if (keepEmpty || own.isNotEmpty) {
+        sections.add(CategorySection(category: c, depth: depth, items: own));
+      }
+      visit(c.id, depth + 1);
+    }
+  }
+
+  visit(root.id, 0);
+  return sections;
+}
 
 /// An expandable category row: icon badge, name, weight, and its items when
 /// expanded. Used by both the trip dashboard and the whole-closet gear list.
@@ -20,14 +55,12 @@ import 'weight_format.dart';
 /// checkbox for including/excluding it from the active trip's pack — used
 /// by the Gear list screen. Omit both to hide the checkboxes (Dashboard).
 ///
-/// Tapping an item (when [onEditItem] is set) opens it for editing; a long
-/// press opens a small menu offering "Дублировать" (when [onDuplicateItem]
-/// is set) and a contextual destructive action (when
-/// [destructiveActionLabel]/[onDestructiveAction] are set) — "Удалить" (Gear
-/// list) or "Убрать из похода" (Dashboard) mean different things, so the
-/// caller supplies the label rather than this widget assuming which one it
-/// is. Long-pressing the header itself (when [category] and the category
-/// callbacks are set) opens a similar menu for the category, not an item.
+/// Tapping an item opens it ([onEditItem]). A long press starts selecting
+/// ([onToggleSelected]), as in a phone's gallery: from then on, while
+/// [selectedItemIds] isn't empty, tapping a row adds or removes it, and the
+/// screen shows what can be done with the selection.
+///
+/// The header's "⋯" (or a long press on it) opens the category's menu.
 class CategoryCard extends StatefulWidget {
   const CategoryCard({
     super.key,
@@ -35,15 +68,14 @@ class CategoryCard extends StatefulWidget {
     required this.packType,
     required this.weightGrams,
     required this.items,
+    this.sections = const [],
     this.category,
     this.packedItemIds,
     this.onTogglePacked,
     this.onToggleAllPacked,
     this.onEditItem,
-    this.onDuplicateItem,
-    this.destructiveActionLabel,
-    this.onDestructiveAction,
-    this.destructiveActionDangerous = true,
+    this.selectedItemIds = const {},
+    this.onToggleSelected,
     this.onEditCategory,
     this.onDeleteCategory,
     this.deleteCategoryLabel,
@@ -58,6 +90,9 @@ class CategoryCard extends StatefulWidget {
   final PackType packType;
   final int weightGrams;
   final List<Item> items;
+
+  /// Subcategories, each a small collapsible row after [items].
+  final List<CategorySection> sections;
   final Category? category;
   final Set<int>? packedItemIds;
   final void Function(Item item, bool packed, int? quantity)? onTogglePacked;
@@ -66,10 +101,8 @@ class CategoryCard extends StatefulWidget {
   /// every item shown in it at once (Инвентарь).
   final void Function(List<Item> items, bool packed)? onToggleAllPacked;
   final void Function(Item item)? onEditItem;
-  final void Function(Item item)? onDuplicateItem;
-  final String? destructiveActionLabel;
-  final void Function(Item item)? onDestructiveAction;
-  final bool destructiveActionDangerous;
+  final Set<int> selectedItemIds;
+  final void Function(Item item)? onToggleSelected;
   final void Function(Category category)? onEditCategory;
   final void Function(Category category)? onDeleteCategory;
 
@@ -100,10 +133,22 @@ class CategoryCard extends StatefulWidget {
 class _CategoryCardState extends State<CategoryCard> {
   bool _expanded = false;
 
-  Future<void> _showCategoryMenu(BuildContext context) async {
-    final category = widget.category;
-    final canEdit = category != null && widget.onEditCategory != null;
-    final canDelete = category != null ? widget.onDeleteCategory != null : widget.onRemoveUncategorized != null;
+  /// Subcategories opened in this card; they all start closed.
+  final _openSections = <int>{};
+
+  bool get _canEdit => widget.category != null && widget.onEditCategory != null;
+  bool get _canDelete =>
+      widget.category != null ? widget.onDeleteCategory != null : widget.onRemoveUncategorized != null;
+  bool get _selecting => widget.selectedItemIds.isNotEmpty;
+
+  /// Everything shown in the card, subcategories included.
+  List<Item> get _allItems => [...widget.items, for (final s in widget.sections) ...s.items];
+
+  /// The menu for this card's category, or for [subcategory] inside it.
+  Future<void> _showCategoryMenu(BuildContext context, [Category? subcategory]) async {
+    final category = subcategory ?? widget.category;
+    final canEdit = subcategory != null ? widget.onEditCategory != null : _canEdit;
+    final canDelete = subcategory != null ? widget.onDeleteCategory != null : _canDelete;
     if (!canEdit && !canDelete) return;
 
     final box = context.findRenderObject()! as RenderBox;
@@ -140,19 +185,42 @@ class _CategoryCardState extends State<CategoryCard> {
     }
   }
 
+  /// The subcategory rows to draw now, each with everything under it:
+  /// one below a closed subcategory stays hidden. [widget.sections] lists
+  /// parents first, each followed by its own descendants.
+  List<({CategorySection section, List<Item> allItems})> get _visibleSections {
+    final sections = widget.sections;
+    final shown = <int>{};
+    final result = <({CategorySection section, List<Item> allItems})>[];
+    for (var i = 0; i < sections.length; i++) {
+      final section = sections[i];
+      final parentId = section.category.parentId;
+      if (section.depth > 0 && !(shown.contains(parentId) && _openSections.contains(parentId))) continue;
+      shown.add(section.category.id);
+      final allItems = [...section.items];
+      for (var j = i + 1; j < sections.length && sections[j].depth > section.depth; j++) {
+        allItems.addAll(sections[j].items);
+      }
+      result.add((section: section, allItems: allItems));
+    }
+    return result;
+  }
+
   /// The card's own checkbox: empty — nothing of it packed, a dash — some,
   /// a dot — all. Tapping packs everything (or, when all is packed,
   /// nothing).
   Widget? get _wholeCategoryToggle {
     final packed = widget.packedItemIds;
     final toggle = widget.onToggleAllPacked;
-    if (packed == null || toggle == null || widget.items.isEmpty) return null;
-    final count = widget.items.where((i) => packed.contains(i.id)).length;
-    final all = count == widget.items.length;
+    final items = _allItems;
+    if (packed == null || toggle == null || items.isEmpty || _selecting) return null;
+    final count = items.where((i) => packed.contains(i.id)).length;
+    final all = count == items.length;
     return AppCheckbox(
       value: all,
       partial: count > 0 && !all,
-      onChanged: (v) => toggle(widget.items, v),
+      width: 32,
+      onChanged: (v) => toggle(items, v),
     );
   }
 
@@ -169,6 +237,22 @@ class _CategoryCardState extends State<CategoryCard> {
     final iconColor =
         category != null ? colorForCategoryValue(category) : AppColors.textSecondary.withValues(alpha: 0.6);
     final icon = category != null ? iconForCategory(category) : Icons.inbox_outlined;
+    final hasContent = widget.items.isNotEmpty || widget.sections.isNotEmpty;
+
+    Widget itemRow(Item item) => _ItemRow(
+          item: item,
+          packed: widget.packedItemIds?.contains(item.id),
+          onTogglePacked: widget.onTogglePacked,
+          onEdit: widget.onEditItem,
+          selecting: _selecting,
+          selected: widget.selectedItemIds.contains(item.id),
+          onToggleSelected: widget.onToggleSelected,
+          // Only meaningful in the "Неразобранное" catch-all — a real
+          // category already says what section it's in via its own title.
+          packTypeLabel: category == null ? packTypeLabel(context.l10n, item.packType ?? PackType.gear) : null,
+          ownedQuantity: widget.ownedQuantities?[item.id],
+          onTripQuantityChanged: widget.onTripQuantityChanged,
+        );
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -187,7 +271,7 @@ class _CategoryCardState extends State<CategoryCard> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               child: Row(
                 children: [
-                  if (_wholeCategoryToggle case final toggle?) ...[toggle, const SizedBox(width: 8)],
+                  if (_wholeCategoryToggle case final toggle?) ...[toggle, const SizedBox(width: 4)],
                   Container(
                     width: 30,
                     height: 30,
@@ -205,7 +289,22 @@ class _CategoryCardState extends State<CategoryCard> {
                     ),
                   ),
                   Text(formatWeight(context, widget.weightGrams)),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
+                  if ((_canEdit || _canDelete) && !_selecting)
+                    Builder(
+                      builder: (buttonContext) => SizedBox(
+                        width: 32,
+                        height: 32,
+                        child: IconButton(
+                          padding: EdgeInsets.zero,
+                          iconSize: 18,
+                          tooltip: context.l10n.moreActions,
+                          icon: Icon(Icons.more_horiz, color: AppColors.textSecondary),
+                          onPressed: () => _showCategoryMenu(buttonContext),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 4),
                   Icon(_expanded ? Icons.expand_less : Icons.expand_more, size: 20),
                 ],
               ),
@@ -216,7 +315,7 @@ class _CategoryCardState extends State<CategoryCard> {
               padding: const EdgeInsets.only(bottom: 10),
               child: Column(
                 children: [
-                  if (widget.items.isEmpty && widget.onAddItem == null)
+                  if (!hasContent && widget.onAddItem == null)
                     Padding(
                       padding: const EdgeInsets.only(left: 42, right: 14, top: 4),
                       child: Align(
@@ -231,30 +330,41 @@ class _CategoryCardState extends State<CategoryCard> {
                       ),
                     )
                   else ...[
-                    if (widget.items.isNotEmpty)
+                    if (hasContent)
                       Padding(
-                        padding: const EdgeInsets.only(left: 42, right: 14),
+                        // Rows with a mark or checkbox start a little further
+                        // left: its tap area is wider than the ring it holds.
+                        padding: EdgeInsets.only(
+                          left: widget.packedItemIds != null || _selecting ? 37 : 42,
+                          right: 14,
+                        ),
                         child: Column(
                           children: [
-                            for (final item in widget.items)
-                              _ItemRow(
-                                item: item,
-                                packed: widget.packedItemIds?.contains(item.id),
-                                onTogglePacked: widget.onTogglePacked,
-                                onEdit: widget.onEditItem,
-                                onDuplicate: widget.onDuplicateItem,
-                                destructiveLabel: widget.destructiveActionLabel,
-                                onDestructive: widget.onDestructiveAction,
-                                destructiveDangerous: widget.destructiveActionDangerous,
-                                // Only meaningful in the "Неразобранное"
-                                // catch-all — a real category already says
-                                // what section it's in via its own title.
-                                packTypeLabel: category == null
-                                    ? packTypeLabel(context.l10n, item.packType ?? PackType.gear)
+                            for (final item in widget.items) itemRow(item),
+                            for (final (:section, :allItems) in _visibleSections) ...[
+                              _SubcategoryRow(
+                                section: section,
+                                allItems: allItems,
+                                open: _openSections.contains(section.category.id),
+                                onTap: () => setState(() {
+                                  final id = section.category.id;
+                                  if (!_openSections.remove(id)) _openSections.add(id);
+                                }),
+                                showsCheckbox: widget.packedItemIds != null && widget.onToggleAllPacked != null,
+                                checkboxEnabled: !_selecting,
+                                packedItemIds: widget.packedItemIds,
+                                onToggleAllPacked: widget.onToggleAllPacked,
+                                onMenu: !_selecting && (widget.onEditCategory != null || widget.onDeleteCategory != null)
+                                    ? (menuContext) => _showCategoryMenu(menuContext, section.category)
                                     : null,
-                                ownedQuantity: widget.ownedQuantities?[item.id],
-                                onTripQuantityChanged: widget.onTripQuantityChanged,
                               ),
+                              if (_openSections.contains(section.category.id))
+                                for (final item in section.items)
+                                  Padding(
+                                    padding: EdgeInsets.only(left: 20.0 + section.depth * 16),
+                                    child: itemRow(item),
+                                  ),
+                            ],
                           ],
                         ),
                       ),
@@ -272,7 +382,7 @@ class _CategoryCardState extends State<CategoryCard> {
                         padding: EdgeInsets.only(
                           left: 14,
                           right: 14,
-                          top: widget.items.isEmpty ? 0 : 8,
+                          top: hasContent ? 8 : 0,
                         ),
                         child: _AddItemRow(onAddItem: widget.onAddItem!),
                       ),
@@ -281,6 +391,103 @@ class _CategoryCardState extends State<CategoryCard> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// A subcategory, drawn as a small copy of the category card's header:
+/// checkbox, colored icon, name, weight, "⋯" and an arrow. Its weight and
+/// checkbox cover everything under it.
+class _SubcategoryRow extends StatelessWidget {
+  const _SubcategoryRow({
+    required this.section,
+    required this.allItems,
+    required this.open,
+    required this.onTap,
+    required this.showsCheckbox,
+    required this.checkboxEnabled,
+    required this.packedItemIds,
+    required this.onToggleAllPacked,
+    required this.onMenu,
+  });
+
+  final CategorySection section;
+  final List<Item> allItems;
+  final bool open;
+  final VoidCallback onTap;
+  final bool showsCheckbox;
+  final bool checkboxEnabled;
+  final Set<int>? packedItemIds;
+  final void Function(List<Item> items, bool packed)? onToggleAllPacked;
+  final void Function(BuildContext context)? onMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final category = section.category;
+    final grams = allItems.fold<int>(0, (sum, i) => sum + i.weightGrams * i.quantity);
+    final packed = packedItemIds;
+    final packedCount = packed == null ? 0 : allItems.where((i) => packed.contains(i.id)).length;
+    final allPacked = allItems.isNotEmpty && packedCount == allItems.length;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      onLongPress: onMenu == null ? null : () => onMenu!(context),
+      child: Padding(
+        padding: EdgeInsets.only(left: 4.0 + section.depth * 16, right: 0, top: 4, bottom: 4),
+        child: Row(
+          children: [
+            // The space stays when there's nothing to tick, so the icons
+            // of neighbouring rows line up.
+            if (showsCheckbox)
+              if (checkboxEnabled && allItems.isNotEmpty)
+                AppCheckbox(
+                  value: allPacked,
+                  partial: packedCount > 0 && !allPacked,
+                  width: 32,
+                  onChanged: (v) => onToggleAllPacked!(allItems, v),
+                )
+              else
+                const SizedBox(width: 32),
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: lightColorForCategoryValue(category),
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: Icon(iconForCategory(category), size: 13, color: colorForCategoryValue(category)),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                category.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(formatWeight(context, grams), style: const TextStyle(fontSize: 14)),
+            const SizedBox(width: 2),
+            if (onMenu != null)
+              Builder(
+                builder: (buttonContext) => SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: IconButton(
+                    padding: EdgeInsets.zero,
+                    iconSize: 16,
+                    tooltip: context.l10n.moreActions,
+                    icon: Icon(Icons.more_horiz, color: AppColors.textSecondary),
+                    onPressed: () => onMenu!(buttonContext),
+                  ),
+                ),
+              ),
+            Icon(open ? Icons.expand_less : Icons.expand_more, size: 18),
+          ],
+        ),
       ),
     );
   }
@@ -318,10 +525,9 @@ class _ItemRow extends StatelessWidget {
     required this.packed,
     required this.onTogglePacked,
     required this.onEdit,
-    required this.onDuplicate,
-    required this.destructiveLabel,
-    required this.onDestructive,
-    required this.destructiveDangerous,
+    required this.selecting,
+    required this.selected,
+    required this.onToggleSelected,
     this.packTypeLabel,
     this.ownedQuantity,
     this.onTripQuantityChanged,
@@ -338,10 +544,9 @@ class _ItemRow extends StatelessWidget {
   final void Function(Item item, int quantity)? onTripQuantityChanged;
   final void Function(Item item, bool packed, int? quantity)? onTogglePacked;
   final void Function(Item item)? onEdit;
-  final void Function(Item item)? onDuplicate;
-  final String? destructiveLabel;
-  final void Function(Item item)? onDestructive;
-  final bool destructiveDangerous;
+  final bool selecting;
+  final bool selected;
+  final void Function(Item item)? onToggleSelected;
 
   /// Ticking something owned more than once asks how many go — 2 of the 5
   /// chocolate bars — right next to the checkbox. Tapping away packs none.
@@ -373,47 +578,8 @@ class _ItemRow extends StatelessWidget {
     if (selected != null) toggle(item, true, selected == item.quantity ? null : selected);
   }
 
-  Future<void> _showActionMenu(BuildContext context) async {
-    final canEdit = onEdit != null;
-    final canDuplicate = onDuplicate != null;
-    final canDestroy = destructiveLabel != null && onDestructive != null;
-    if (!canEdit && !canDuplicate && !canDestroy) return;
-
-    final box = context.findRenderObject()! as RenderBox;
-    final overlay = Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
-    final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final bottomRight = box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay);
-    final selected = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromRect(
-        Rect.fromPoints(topLeft, bottomRight),
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        if (canEdit) PopupMenuItem(value: 'edit', child: Text(context.l10n.edit)),
-        if (canDuplicate) PopupMenuItem(value: 'duplicate', child: Text(context.l10n.duplicate)),
-        if (canDestroy)
-          PopupMenuItem(
-            value: 'destroy',
-            child: Text(
-              destructiveLabel!,
-              style: TextStyle(
-                color: destructiveDangerous ? AppColors.overWeight : AppColors.textPrimary,
-              ),
-            ),
-          ),
-      ],
-    );
-    if (selected == 'edit') onEdit!(item);
-    if (selected == 'duplicate') onDuplicate!(item);
-    if (selected == 'destroy') onDestructive!(item);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final canShowMenu = onEdit != null ||
-        onDuplicate != null ||
-        (destructiveLabel != null && onDestructive != null);
     final conditionColor = colorForCondition(item.condition);
 
     // The checkbox and item name are literal siblings in one Row, and the
@@ -421,24 +587,36 @@ class _ItemRow extends StatelessWidget {
     // centers checkbox-against-name on its own (same row, same height),
     // instead of us guessing an offset to line it up against a taller
     // two-line block.
-    const leadWidth = 22.0;
-    const leadSpacing = 3.0;
+    // Wider and taller than the ring inside it, so a slightly missed tap
+    // still ticks the checkbox instead of opening the item.
+    const leadWidth = 32.0;
+    const leadHeight = 30.0;
     // No checkbox at all on Dashboard (packed stays null there, always
     // set on Gear list) — don't reserve its space, or the name sits a
     // checkbox-width further from the edge than it needs to.
     final hasCheckbox = packed != null;
-    final indent = hasCheckbox ? leadWidth + leadSpacing : 0.0;
+    final hasLead = hasCheckbox || selecting;
+    final indent = hasLead ? leadWidth : 0.0;
     final hasTripPicker =
         onTripQuantityChanged != null && ownedQuantity != null && ownedQuantity! > 1;
 
-    return InkWell(
+    final row = InkWell(
       borderRadius: BorderRadius.circular(8),
-      // Tap used to open editing, but a miss-tap next to the checkbox (a
-      // small target) would accidentally launch it — long-press only now,
-      // with "Редактировать" as an explicit menu choice instead.
-      onLongPress: canShowMenu ? () => _showActionMenu(context) : null,
+      onTap: selecting
+          ? () => onToggleSelected?.call(item)
+          : onEdit == null
+              ? null
+              : () => onEdit!(item),
+      onLongPress: onToggleSelected == null
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              onToggleSelected!(item);
+            },
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+        // The lead's extra height takes the place of the top padding, so
+        // rows are the same height with or without it.
+        padding: EdgeInsets.fromLTRB(4, hasLead ? 0 : 4, 4, 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -449,15 +627,17 @@ class _ItemRow extends StatelessWidget {
               // a plain small box against it doesn't read as "aligned".
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                if (hasCheckbox) ...[
+                if (selecting)
+                  SelectionMark(selected: selected, width: leadWidth, height: leadHeight)
+                else if (hasCheckbox)
                   Builder(
                     builder: (checkboxContext) => AppCheckbox(
                       value: packed!,
+                      width: leadWidth,
+                      height: leadHeight,
                       onChanged: (v) => _togglePacked(checkboxContext, v),
                     ),
                   ),
-                  const SizedBox(width: leadSpacing),
-                ],
                 Expanded(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -471,10 +651,13 @@ class _ItemRow extends StatelessWidget {
                       ),
                       if (hasTripPicker) ...[
                         const SizedBox(width: 6),
-                        _TripQuantityPicker(
-                          value: item.quantity,
-                          max: ownedQuantity!,
-                          onChanged: (q) => onTripQuantityChanged!(item, q),
+                        IgnorePointer(
+                          ignoring: selecting,
+                          child: _TripQuantityPicker(
+                            value: item.quantity,
+                            max: ownedQuantity!,
+                            onChanged: (q) => onTripQuantityChanged!(item, q),
+                          ),
                         ),
                       ],
                     ],
@@ -498,24 +681,37 @@ class _ItemRow extends StatelessWidget {
                     decoration: BoxDecoration(color: conditionColor, shape: BoxShape.circle),
                   ),
                   const SizedBox(width: 5),
-                  Text(
-                    conditionLabel(context.l10n, item.condition),
-                    style: TextStyle(fontSize: 13, color: conditionColor),
-                  ),
-                  for (final tag in [?packTypeLabel, if (item.worn) context.l10n.wornTag])
-                    Text(
-                      ' · $tag',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textSecondary.withValues(alpha: 0.55),
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        text: conditionLabel(context.l10n, item.condition),
+                        style: TextStyle(fontSize: 13, color: conditionColor),
+                        children: [
+                          for (final tag in [?packTypeLabel, if (item.worn) context.l10n.wornTag])
+                            TextSpan(
+                              text: ' · $tag',
+                              style: TextStyle(color: AppColors.textSecondary.withValues(alpha: 0.55)),
+                            ),
+                        ],
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
+                  ),
                 ],
               ),
             ),
           ],
         ),
       ),
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: selected ? AppColors.accent.withValues(alpha: 0.1) : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: row,
     );
   }
 }
@@ -524,7 +720,7 @@ class _ItemRow extends StatelessWidget {
 /// "2 из 5 ▾" right after an item's name — how many of an owned item go on
 /// this trip. Sits where "(2 шт.)" would, so it clearly belongs to the
 /// item, and keeps the row the same height as every other. Tap → "Беру N".
-/// Bottoms out at 1: taking none is "Убрать из похода" in the row's menu.
+/// Bottoms out at 1: taking none is unticking it, or selecting and removing it.
 class _TripQuantityPicker extends StatelessWidget {
   const _TripQuantityPicker({required this.value, required this.max, required this.onChanged});
 

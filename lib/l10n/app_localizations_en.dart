@@ -861,4 +861,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get no => 'No';
+
+  @override
+  String selectedCount(int count) {
+    return 'Selected: $count';
+  }
+
+  @override
+  String get addToTrip => 'To trip';
+
+  @override
+  String get move => 'Move';
+
+  @override
+  String get moveToCategory => 'Move to category';
+
+  @override
+  String deleteItemsTitle(String items) {
+    return 'Delete $items?';
+  }
 }

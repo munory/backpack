@@ -6,11 +6,11 @@ import 'l10n.dart';
 import 'theme.dart';
 
 /// Deletes an item for good — after asking, unless "Больше не спрашивать"
-/// was ticked once (Профиль turns the question back on).
-Future<void> deleteItemWithConfirmation(BuildContext context, AppDatabase db, Item item) async {
+/// was ticked once (Профиль turns the question back on). True if deleted.
+Future<bool> deleteItemWithConfirmation(BuildContext context, AppDatabase db, Item item) async {
   final settings = await db.select(db.appSettings).getSingle();
   if (settings.confirmItemDelete) {
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     final l = context.l10n;
     var dontAsk = false;
     final ok = await _confirm(
@@ -27,17 +27,29 @@ Future<void> deleteItemWithConfirmation(BuildContext context, AppDatabase db, It
               children: [
                 AppCheckbox(value: dontAsk, onChanged: (v) => setState(() => dontAsk = v)),
                 const SizedBox(width: 8),
-                Text(l.dontAskAgain, style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
+                Flexible(
+                  child: Text(l.dontAskAgain, style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
+                ),
               ],
             ),
           ),
         ),
       ),
     );
-    if (!ok) return;
+    if (!ok) return false;
     if (dontAsk) await db.updateConfirmItemDelete(false);
   }
   await db.deleteItem(item.id);
+  return true;
+}
+
+/// Deletes several selected items — always asking, whatever the setting for
+/// single items: a slip here costs much more. True if deleted.
+Future<bool> deleteItemsWithConfirmation(BuildContext context, AppDatabase db, List<int> ids) async {
+  final l = context.l10n;
+  final ok = await _confirm(context, title: l.deleteItemsTitle(l.itemCount(ids.length)), body: l.cantBeUndone);
+  if (ok) await db.deleteItems(ids);
+  return ok;
 }
 
 /// Deletes a category — always asking first: everything in it would lose

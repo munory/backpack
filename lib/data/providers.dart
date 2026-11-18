@@ -111,6 +111,18 @@ final tripSummariesProvider = StreamProvider<Map<int, TripSummary>>((ref) {
   });
 });
 
+/// [rootId] and every category below it.
+Set<int> categorySubtreeIds(int rootId, List<Category> all) {
+  final ids = {rootId};
+  var grew = true;
+  while (grew) {
+    final before = ids.length;
+    ids.addAll(all.where((c) => ids.contains(c.parentId)).map((c) => c.id));
+    grew = ids.length > before;
+  }
+  return ids;
+}
+
 /// An item's contribution to any weight total — its per-unit weight times
 /// how many identical units it represents.
 int itemTotalGrams(Item item) => item.weightGrams * item.quantity;

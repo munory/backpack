@@ -8,6 +8,7 @@ import '../../common/input_decoration.dart';
 import '../../common/l10n.dart';
 import '../../common/navigation.dart';
 import '../../common/text_format.dart';
+import '../../common/selection_bar.dart';
 import '../../common/theme.dart';
 import '../../common/trip_switcher.dart';
 import '../../common/weight_breakdown.dart';
@@ -28,6 +29,20 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   _WeightView _view = _WeightView.total;
+
+  /// Items picked with a long press; empty = not selecting.
+  final _selected = <int>{};
+
+  void _toggleSelected(Item item) => setState(() {
+        if (!_selected.remove(item.id)) _selected.add(item.id);
+      });
+
+  void _clearSelection() => setState(_selected.clear);
+
+  Future<void> _removeSelectedFromTrip() async {
+    await ref.read(databaseProvider).setItemsPacked(_selected.toList(), false);
+    if (mounted) _clearSelection();
+  }
 
   Future<void> _showSetTargetDialog(BuildContext context, WidgetRef ref, Trip trip) async {
     final unit = weightUnitOf(context);
@@ -160,7 +175,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     // reflect what your gear itself weighs.
     final baseWeightGrams = totalGrams - (byType[PackType.food] ?? 0) - (byType[PackType.water] ?? 0);
 
-    return SafeArea(
+    final list = SafeArea(
+      bottom: false,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
         children: [
@@ -239,17 +255,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               items: (itemsAsync.value ?? const [])
                   .where((i) => entry.category != null ? i.categoryId == entry.category!.id : i.categoryId == null)
                   .toList(),
+              sections: entry.category == null
+                  ? const []
+                  : categorySections(
+                      entry.category!,
+                      ref.watch(categoriesProvider).value ?? const [],
+                      itemsAsync.value ?? const [],
+                    ),
               onEditItem: (item) => Navigator.of(
                 context,
               ).push(MaterialPageRoute(builder: (_) => AddItemScreen(editing: closetById[item.id] ?? item))),
-              onDuplicateItem: (item) async {
-                final duplicated = await ref
-                    .read(databaseProvider)
-                    .duplicateItem(closetById[item.id] ?? item, copyWord: l.copyWord);
-                if (context.mounted) {
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => AddItemScreen(editing: duplicated)));
-                }
-              },
+              selectedItemIds: _selected,
+              onToggleSelected: _toggleSelected,
               ownedQuantities: {for (final e in closetById.entries) e.key: e.value.quantity},
               onTripQuantityChanged: (item, quantity) {
                 final owned = closetById[item.id]?.quantity;
@@ -257,9 +274,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 // quantity later still means "take all" on this trip.
                 ref.read(databaseProvider).setTripItemQuantity(trip.id, item.id, quantity == owned ? null : quantity);
               },
-              destructiveActionLabel: l.removeFromTrip,
-              destructiveActionDangerous: false,
-              onDestructiveAction: (item) => ref.read(databaseProvider).setItemPacked(item.id, false),
               onEditCategory: (category) => showCategoryFormSheet(context, editing: category),
               // On Главная a category is taken off the trip, like an item —
               // deleting it for good is Инвентарь's job.
@@ -267,6 +281,31 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               deleteCategoryDangerous: false,
               onDeleteCategory: (category) => ref.read(databaseProvider).removeCategoryFromTrip(trip.id, category.id),
               onRemoveUncategorized: () => ref.read(databaseProvider).removeCategoryFromTrip(trip.id, null),
+            ),
+        ],
+      ),
+    );
+
+    return PopScope(
+      // Back leaves selecting first, as in a gallery.
+      canPop: _selected.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _clearSelection();
+      },
+      child: Column(
+        children: [
+          Expanded(child: list),
+          if (_selected.isNotEmpty)
+            SelectionBar(
+              count: _selected.length,
+              onCancel: _clearSelection,
+              actions: [
+                SelectionAction(
+                  label: l.removeFromTrip,
+                  icon: Icons.remove_circle_outline,
+                  onTap: _removeSelectedFromTrip,
+                ),
+              ],
             ),
         ],
       ),

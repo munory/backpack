@@ -734,6 +734,33 @@ class AppDatabase extends _$AppDatabase {
     await (delete(items)..where((i) => i.id.equals(id))).go();
   }
 
+  /// Deletes several items at once, taking them off every trip first.
+  Future<void> deleteItems(List<int> ids) {
+    return transaction(() async {
+      await (delete(tripItems)..where((t) => t.itemId.isIn(ids))).go();
+      await (delete(items)..where((i) => i.id.isIn(ids))).go();
+    });
+  }
+
+  /// Moves items into [categoryId]. With null they become uncategorized and
+  /// keep counting in the section they were in.
+  Future<void> moveItemsToCategory(List<int> ids, int? categoryId) {
+    return transaction(() async {
+      final packTypes = {for (final c in await select(categories).get()) c.id: c.packType};
+      for (final item in await (select(items)..where((i) => i.id.isIn(ids))).get()) {
+        if (item.categoryId == categoryId) continue;
+        await (update(items)..where((i) => i.id.equals(item.id))).write(
+          ItemsCompanion(
+            categoryId: Value(categoryId),
+            packType: Value(
+              categoryId != null ? null : packTypes[item.categoryId] ?? item.packType ?? PackType.gear,
+            ),
+          ),
+        );
+      }
+    });
+  }
+
   Future<void> updateCategory({
     required int id,
     required String name,

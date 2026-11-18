@@ -866,4 +866,23 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get no => 'Нет';
+
+  @override
+  String selectedCount(int count) {
+    return 'Выбрано: $count';
+  }
+
+  @override
+  String get addToTrip => 'В поход';
+
+  @override
+  String get move => 'Переместить';
+
+  @override
+  String get moveToCategory => 'Переместить в категорию';
+
+  @override
+  String deleteItemsTitle(String items) {
+    return 'Удалить $items?';
+  }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../common/app_checkbox.dart';
+import '../../common/category_actions.dart';
 import '../../common/category_form_sheet.dart';
 import '../../common/input_decoration.dart';
 import '../../common/l10n.dart';
@@ -168,6 +169,24 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
   }
 
 
+  Future<void> _onMenu(String action) async {
+    final db = ref.read(databaseProvider);
+    final editing = widget.editing!;
+    switch (action) {
+      case 'duplicate':
+        // A copy nearly always needs changing, so it opens straight away.
+        final copy = await db.duplicateItem(editing, copyWord: context.l10n.copyWord);
+        if (mounted) {
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute<void>(builder: (_) => AddItemScreen(editing: copy)),
+          );
+        }
+      case 'delete':
+        final deleted = await deleteItemWithConfirmation(context, db, editing);
+        if (deleted && mounted) Navigator.pop(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final categories = ref.watch(categoriesProvider).value ?? const <Category>[];
@@ -177,7 +196,24 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
     final l = context.l10n;
 
     return Scaffold(
-      appBar: AppBar(title: Text(isEditing ? l.editItem : l.addItem)),
+      appBar: AppBar(
+        title: Text(isEditing ? l.editItem : l.addItem),
+        actions: [
+          if (isEditing)
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_horiz),
+              tooltip: l.moreActions,
+              onSelected: _onMenu,
+              itemBuilder: (_) => [
+                PopupMenuItem(value: 'duplicate', child: Text(l.duplicate)),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Text(l.delete, style: TextStyle(color: AppColors.overWeight)),
+                ),
+              ],
+            ),
+        ],
+      ),
       // Scrolls — with every field showing it no longer fits a small phone.
       body: ListView(
           padding: const EdgeInsets.all(20),

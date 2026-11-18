@@ -267,5 +267,24 @@
         "type": "String"
       }
     }
+  },
+  "selectedCount": "Выбрано: {count}",
+  "addToTrip": "В поход",
+  "move": "Переместить",
+  "moveToCategory": "Переместить в категорию",
+  "deleteItemsTitle": "Удалить {items}?",
+  "@selectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@deleteItemsTitle": {
+    "placeholders": {
+      "items": {
+        "type": "String"
+      }
+    }
   }
 }

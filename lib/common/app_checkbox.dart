@@ -13,11 +13,23 @@ import 'theme.dart';
 /// [partial] is the third state for a whole category: some of it, not all —
 /// a short dash in the ring. Tapping it selects all.
 class AppCheckbox extends StatelessWidget {
-  const AppCheckbox({super.key, required this.value, required this.onChanged, this.partial = false});
+  const AppCheckbox({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.partial = false,
+    this.width = 22,
+    this.height = 22,
+  });
 
   final bool value;
   final bool partial;
   final ValueChanged<bool> onChanged;
+
+  /// The area that answers to a tap. The ring stays at the bottom centre,
+  /// so a larger area doesn't move it.
+  final double width;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -25,10 +37,12 @@ class AppCheckbox extends StatelessWidget {
       onTap: () => onChanged(partial || !value),
       behavior: HitTestBehavior.opaque,
       child: SizedBox(
-        width: 22,
-        height: 22,
-        child: Center(
+        width: width,
+        height: height,
+        child: Align(
+          alignment: Alignment.bottomCenter,
           child: Container(
+            margin: const EdgeInsets.only(bottom: 3.5),
             width: 15,
             height: 15,
             decoration: BoxDecoration(

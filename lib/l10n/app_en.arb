@@ -455,5 +455,24 @@
         "type": "String"
       }
     }
+  },
+  "selectedCount": "Selected: {count}",
+  "addToTrip": "To trip",
+  "move": "Move",
+  "moveToCategory": "Move to category",
+  "deleteItemsTitle": "Delete {items}?",
+  "@selectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@deleteItemsTitle": {
+    "placeholders": {
+      "items": {
+        "type": "String"
+      }
+    }
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../common/category_actions.dart';
@@ -8,7 +9,7 @@ import '../../common/empty_state.dart';
 import '../../common/input_decoration.dart';
 import '../../common/item_name.dart';
 import '../../common/l10n.dart';
-import '../../common/navigation.dart';
+import '../../common/selection_bar.dart';
 import '../../common/theme.dart';
 import '../../common/trip_switcher.dart';
 import '../../common/weight_format.dart';
@@ -39,18 +40,36 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
   PackType? _packTypeFilter;
   _WeightSort _weightSort = _WeightSort.none;
 
+  /// Items picked with a long press; empty = not selecting.
+  final _selected = <int>{};
+
+  void _toggleSelected(Item item) => setState(() {
+        if (!_selected.remove(item.id)) _selected.add(item.id);
+      });
+
+  void _clearSelection() => setState(_selected.clear);
+
+  Future<void> _packSelected() async {
+    await ref.read(databaseProvider).setItemsPacked(_selected.toList(), true);
+    _clearSelection();
+  }
+
+  Future<void> _deleteSelected() async {
+    final deleted = await deleteItemsWithConfirmation(context, ref.read(databaseProvider), _selected.toList());
+    if (deleted && mounted) _clearSelection();
+  }
+
+  Future<void> _moveSelected(List<Category> categories) async {
+    final picked = await _pickCategory(context, categories);
+    if (picked == null) return;
+    await ref.read(databaseProvider).moveItemsToCategory(_selected.toList(), picked.id);
+    if (mounted) _clearSelection();
+  }
+
   @override
   void initState() {
     super.initState();
     _searchController.addListener(() => setState(() {}));
-    final requested = ref.read(inventoryConditionRequestProvider);
-    if (requested != null) {
-      _conditionFilter = requested;
-      // Providers can't be changed mid-build — clear it right after.
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => ref.read(inventoryConditionRequestProvider.notifier).state = null,
-      );
-    }
   }
 
   @override
@@ -90,7 +109,8 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
     final showFlatList = query.isNotEmpty || hasActiveFilter;
     final showSearch = itemCount >= 8 || hasActiveFilter;
 
-    return SafeArea(
+    final list = SafeArea(
+      bottom: false,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
         children: [
@@ -157,22 +177,17 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
                         ? i.categoryId == entry.category!.id
                         : i.categoryId == null)
                     .toList(),
+                sections: entry.category == null
+                    ? const []
+                    : categorySections(entry.category!, categories, itemsAsync.value ?? const [], keepEmpty: true),
                 packedItemIds: packedItemIds,
                 onTogglePacked: (item, packed, quantity) => db.setItemPacked(item.id, packed, quantity: quantity),
                 onToggleAllPacked: (items, packed) => db.setItemsPacked([for (final i in items) i.id], packed),
                 onEditItem: (item) => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => AddItemScreen(editing: item)),
                 ),
-                onDuplicateItem: (item) async {
-                  final duplicated = await db.duplicateItem(item, copyWord: l.copyWord);
-                  if (context.mounted) {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => AddItemScreen(editing: duplicated)),
-                    );
-                  }
-                },
-                destructiveActionLabel: l.delete,
-                onDestructiveAction: (item) => deleteItemWithConfirmation(context, db, item),
+                selectedItemIds: _selected,
+                onToggleSelected: _toggleSelected,
                 onAddItem: entry.category == null
                     ? null
                     : () => Navigator.of(context).push(
@@ -185,6 +200,38 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
                 onDeleteCategory: (category) =>
                     deleteCategoryWithConfirmation(context, db, category),
               ),
+        ],
+      ),
+    );
+
+    return PopScope(
+      // Back leaves selecting first, as in a gallery.
+      canPop: _selected.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _clearSelection();
+      },
+      child: Column(
+        children: [
+          Expanded(child: list),
+          if (_selected.isNotEmpty)
+            SelectionBar(
+              count: _selected.length,
+              onCancel: _clearSelection,
+              actions: [
+                SelectionAction(label: l.addToTrip, icon: Icons.backpack_outlined, onTap: _packSelected),
+                SelectionAction(
+                  label: l.move,
+                  icon: Icons.drive_file_move_outline,
+                  onTap: () => _moveSelected(categories),
+                ),
+                SelectionAction(
+                  label: l.delete,
+                  icon: Icons.delete_outline,
+                  dangerous: true,
+                  onTap: _deleteSelected,
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -265,17 +312,60 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
     }
     return [
       for (final item in matches)
-        _FilteredItemRow(
+        FilteredItemRow(
           item: item,
           categoryName: item.categoryId == null
               ? context.l10n.noCategory
               : categoryById[item.categoryId]?.name,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => AddItemScreen(editing: item)),
-          ),
+          selecting: _selected.isNotEmpty,
+          selected: _selected.contains(item.id),
+          onLongPress: () {
+            HapticFeedback.selectionClick();
+            _toggleSelected(item);
+          },
+          onTap: _selected.isNotEmpty
+              ? () => _toggleSelected(item)
+              : () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => AddItemScreen(editing: item)),
+                  ),
         ),
     ];
   }
+}
+
+/// Where to move the selected items. A record, so "no category" (null id)
+/// differs from closing the sheet (null result).
+Future<({int? id})?> _pickCategory(BuildContext context, List<Category> categories) {
+  final l = context.l10n;
+  return showModalBottomSheet<({int? id})>(
+    context: context,
+    isScrollControlled: true,
+    builder: (context) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Text(l.moveToCategory, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            ),
+            for (final entry in flattenCategories(categories))
+              ListTile(
+                contentPadding: EdgeInsets.only(left: 20.0 + entry.depth * 16, right: 20),
+                title: Text(entry.category.name),
+                onTap: () => Navigator.pop(context, (id: entry.category.id)),
+              ),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              title: Text(l.noCategory),
+              onTap: () => Navigator.pop(context, (id: null)),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// Shared by the flat list and the filter sheet's live count, so the two
@@ -542,12 +632,24 @@ class _FilterSheetState extends State<_FilterSheet> {
   }
 }
 
-class _FilteredItemRow extends StatelessWidget {
-  const _FilteredItemRow({required this.item, required this.categoryName, required this.onTap});
+/// One item as a card of its own: for search results and short lists.
+class FilteredItemRow extends StatelessWidget {
+  const FilteredItemRow({
+    super.key,
+    required this.item,
+    required this.categoryName,
+    required this.onTap,
+    this.selecting = false,
+    this.selected = false,
+    this.onLongPress,
+  });
 
   final Item item;
   final String? categoryName;
+  final bool selecting;
+  final bool selected;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -562,10 +664,12 @@ class _FilteredItemRow extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
+              if (selecting) SelectionMark(selected: selected, height: 22),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -580,18 +684,25 @@ class _FilteredItemRow extends StatelessWidget {
                           decoration: BoxDecoration(color: conditionColor, shape: BoxShape.circle),
                         ),
                         const SizedBox(width: 5),
-                        Text(
-                          conditionLabel(context.l10n, item.condition),
-                          style: TextStyle(fontSize: 13, color: conditionColor),
-                        ),
-                        for (final tag in [?categoryName, if (item.worn) context.l10n.wornTag])
-                          Text(
-                            ' · $tag',
-                            style: TextStyle(
-                              color: AppColors.textSecondary.withValues(alpha: 0.6),
-                              fontSize: 13,
+                        // One text, so a long category name ends in "…"
+                        // instead of running off the card.
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              text: conditionLabel(context.l10n, item.condition),
+                              style: TextStyle(fontSize: 13, color: conditionColor),
+                              children: [
+                                for (final tag in [?categoryName, if (item.worn) context.l10n.wornTag])
+                                  TextSpan(
+                                    text: ' · $tag',
+                                    style: TextStyle(color: AppColors.textSecondary.withValues(alpha: 0.6)),
+                                  ),
+                              ],
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
+                        ),
                       ],
                     ),
                   ],
