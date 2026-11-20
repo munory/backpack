@@ -115,12 +115,29 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
     return _packType;
   }
 
+  /// Why the typed name can't be used, or null. Two categories side by side
+  /// with one name can't be told apart in lists and pickers (and a first
+  /// sign-in would merge them by name), so the same name on the same level
+  /// is refused; under different parents it's fine.
+  String? _nameTaken(List<Category> categories) {
+    final key = nameKey(_nameController.text);
+    if (key.isEmpty) return null;
+    for (final c in categories) {
+      if (c.id == widget.editing?.id || c.parentId != _parentId || nameKey(c.name) != key) continue;
+      final l = context.l10n;
+      final parent = categories.where((p) => p.id == _parentId).firstOrNull;
+      return parent == null ? l.categoryNameTaken(c.name) : l.subcategoryNameTaken(c.name, parent.name);
+    }
+    return null;
+  }
+
   Future<void> _submit(List<Category> categories) async {
     final name = capitalizeFirst(_nameController.text.trim());
     if (name.isEmpty) {
       setState(() => _error = context.l10n.categoryNameRequired);
       return;
     }
+    if (_nameTaken(categories) != null) return; // already shown under the field
 
     final db = ref.read(databaseProvider);
     final packType = _resolvePackType(categories);
@@ -213,6 +230,7 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
                   decoration: appFieldDecoration(),
                 ),
               ),
+              if (_nameTaken(categories) case final taken?) FieldNote(taken, isError: true),
               const SizedBox(height: 20),
               FieldLabel(
                 l.parentCategory,
@@ -291,7 +309,7 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
                   Expanded(
                     child: FilledButton(
                       onPressed:
-                          _nameController.text.trim().isEmpty ? null : () => _submit(categories),
+                          _nameController.text.trim().isEmpty || _nameTaken(categories) != null ? null : () => _submit(categories),
                       style: FilledButton.styleFrom(
                         backgroundColor:
                             _nameController.text.trim().isEmpty ? null : AppColors.accent,

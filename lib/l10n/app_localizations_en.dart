@@ -134,6 +134,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get categoryNameRequired => 'Enter a category name';
 
   @override
+  String categoryNameTaken(String name) {
+    return 'There\'s already a category called “$name”';
+  }
+
+  @override
+  String subcategoryNameTaken(String name, String parent) {
+    return '“$parent” already has a subcategory called “$name”';
+  }
+
+  @override
   String get noCategoriesYetInfo =>
       'There are no categories yet — create one first, and you can then make it the parent of new ones.';
 
@@ -163,6 +173,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get itemNameRequired => 'Enter an item name';
+
+  @override
+  String itemNameExistsIn(String category) {
+    return 'Already in “$category”';
+  }
+
+  @override
+  String get itemNameExists => 'You already have this item';
 
   @override
   String get weightRequired => 'Enter a weight';
@@ -832,6 +850,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get draftNameNote => 'Give the draft a name to turn it into a trip.';
+
+  @override
+  String get tripNameExists => 'You already have a trip with this name';
 
   @override
   String get selectTrip => 'Choose';

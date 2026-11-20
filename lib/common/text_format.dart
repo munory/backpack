@@ -47,3 +47,8 @@ String? formatTripDates(
   if (sameMonth) return withYear('${_monthsEn[from.month - 1]} ${from.day}–${to.day}', to);
   return '${day(from)} – ${day(to)}';
 }
+
+/// What two names are compared by when checking for a duplicate: case,
+/// extra spaces and ё/е don't make a name different ("кухня " is "Кухня").
+String nameKey(String name) =>
+    name.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase().replaceAll('ё', 'е');

@@ -302,6 +302,18 @@ abstract class AppLocalizations {
   /// **'Enter a category name'**
   String get categoryNameRequired;
 
+  /// No description provided for @categoryNameTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'There\'s already a category called “{name}”'**
+  String categoryNameTaken(String name);
+
+  /// No description provided for @subcategoryNameTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'“{parent}” already has a subcategory called “{name}”'**
+  String subcategoryNameTaken(String name, String parent);
+
   /// No description provided for @noCategoriesYetInfo.
   ///
   /// In en, this message translates to:
@@ -361,6 +373,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter an item name'**
   String get itemNameRequired;
+
+  /// No description provided for @itemNameExistsIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Already in “{category}”'**
+  String itemNameExistsIn(String category);
+
+  /// No description provided for @itemNameExists.
+  ///
+  /// In en, this message translates to:
+  /// **'You already have this item'**
+  String get itemNameExists;
 
   /// No description provided for @weightRequired.
   ///
@@ -1489,6 +1513,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Give the draft a name to turn it into a trip.'**
   String get draftNameNote;
+
+  /// No description provided for @tripNameExists.
+  ///
+  /// In en, this message translates to:
+  /// **'You already have a trip with this name'**
+  String get tripNameExists;
 
   /// No description provided for @selectTrip.
   ///

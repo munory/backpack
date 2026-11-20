@@ -195,3 +195,31 @@ class AppSelectField<T> extends StatelessWidget {
     );
   }
 }
+
+/// A line under a field about what's typed in it: a red error that stops
+/// saving, or a quiet heads-up that doesn't.
+class FieldNote extends StatelessWidget {
+  const FieldNote(this.text, {super.key, this.isError = false});
+
+  final String text;
+  final bool isError;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isError ? AppColors.overWeight : AppColors.textSecondary;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(isError ? Icons.error_outline : Icons.info_outline, size: 15, color: color),
+          ),
+          const SizedBox(width: 6),
+          Expanded(child: Text(text, style: TextStyle(fontSize: 13, color: color))),
+        ],
+      ),
+    );
+  }
+}

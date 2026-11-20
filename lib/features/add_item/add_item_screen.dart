@@ -199,6 +199,16 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
     final isEditing = widget.editing != null;
     final l = context.l10n;
 
+    // Two of the same item are real (two headlamps), so this only points
+    // the twin out; often the quantity is what someone actually meant.
+    final key = nameKey(_nameController.text);
+    final twin = key.isEmpty
+        ? null
+        : (ref.watch(allItemsProvider).value ?? const <Item>[])
+            .where((i) => i.id != widget.editing?.id && nameKey(i.name) == key)
+            .firstOrNull;
+    final twinCategory = categories.where((c) => c.id == twin?.categoryId).firstOrNull;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(isEditing ? l.editItem : l.addItem),
@@ -230,6 +240,8 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
                 decoration: appFieldDecoration(),
               ),
             ),
+            if (twin != null)
+              FieldNote(twinCategory == null ? l.itemNameExists : l.itemNameExistsIn(twinCategory.name)),
             const SizedBox(height: 20),
             FieldLabel(l.weight),
             SizedBox(

@@ -136,6 +136,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get categoryNameRequired => 'Введи название категории';
 
   @override
+  String categoryNameTaken(String name) {
+    return 'Категория «$name» уже есть';
+  }
+
+  @override
+  String subcategoryNameTaken(String name, String parent) {
+    return 'В «$parent» уже есть подкатегория «$name»';
+  }
+
+  @override
   String get noCategoriesYetInfo =>
       'Пока нет ни одной категории — создайте первую, и потом сможете сделать её родителем для новых.';
 
@@ -165,6 +175,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get itemNameRequired => 'Введи название вещи';
+
+  @override
+  String itemNameExistsIn(String category) {
+    return 'Уже есть в категории «$category»';
+  }
+
+  @override
+  String get itemNameExists => 'Такая вещь уже есть';
 
   @override
   String get weightRequired => 'Укажи вес';
@@ -837,6 +855,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get draftNameNote => 'Дай черновику название — и он станет походом.';
+
+  @override
+  String get tripNameExists => 'Поход с таким названием уже есть';
 
   @override
   String get selectTrip => 'Выбрать';

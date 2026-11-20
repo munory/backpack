@@ -196,6 +196,12 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
     final l = context.l10n;
     final dates = formatTripDates(_startDate, _endDate, languageCode: l.localeName);
     final dirty = _dirty;
+    // The same name twice is normal for trips (Карелия this year and next):
+    // only point it out.
+    final key = nameKey(_name);
+    final nameExists = key.isNotEmpty &&
+        (ref.watch(tripsProvider).value ?? const <Trip>[])
+            .any((t) => t.id != widget.editing?.id && !t.isDraft && nameKey(t.name) == key);
 
     return PopScope(
       canPop: !dirty,
@@ -233,6 +239,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
                 decoration: appFieldDecoration(hint: l.tripNameHint),
               ),
             ),
+            if (nameExists) FieldNote(l.tripNameExists),
             if (_isDraft) ...[
               const SizedBox(height: 6),
               Text(l.draftNameNote, style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),

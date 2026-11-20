@@ -665,7 +665,10 @@ class _ItemRow extends StatelessWidget {
     // checkbox-width further from the edge than it needs to.
     final hasCheckbox = packed != null;
     final hasLead = hasCheckbox || selecting;
-    final indent = hasLead ? leadWidth : 0.0;
+    // Room between the circle and the name: without it the name sat right
+    // up against the ring.
+    const leadGap = 6.0;
+    final indent = hasLead ? leadWidth + leadGap : 0.0;
     final hasTripPicker =
         onTripQuantityChanged != null && ownedQuantity != null && ownedQuantity! > 1;
 
@@ -707,6 +710,7 @@ class _ItemRow extends StatelessWidget {
                       onChanged: (v) => _togglePacked(checkboxContext, v),
                     ),
                   ),
+                if (hasLead) const SizedBox(width: leadGap),
                 Expanded(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
