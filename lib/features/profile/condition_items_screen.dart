@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/insets.dart';
 import '../../common/l10n.dart';
 import '../../common/theme.dart';
 import '../../data/database.dart';
@@ -30,7 +31,7 @@ class ConditionItemsScreen extends ConsumerWidget {
       body: items.isEmpty
           ? Center(child: Text(l.nothingFound, style: TextStyle(color: AppColors.textSecondary)))
           : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              padding: clearOfSystemBar(context, const EdgeInsets.fromLTRB(20, 8, 20, 20)),
               children: [
                 for (final item in items)
                   FilteredItemRow(

@@ -1,6 +1,7 @@
-import 'dart:ui' show PlatformDispatcher;
+import 'package:flutter/foundation.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'common/l10n.dart';
@@ -18,6 +19,7 @@ import 'sync/sync_controller.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  _registerFontLicenses();
   // One connection, opened here and handed to Riverpod, rather than letting
   // databaseProvider open its own — the app's theme preference has to be
   // read before the first frame, so something has to open the database
@@ -35,6 +37,16 @@ void main() async {
       child: const BackpackApp(),
     ),
   );
+}
+
+/// The bundled fonts' OFL licenses, so they show up with the others in the
+/// system licenses page.
+void _registerFontLicenses() {
+  LicenseRegistry.addLicense(() async* {
+    for (final (family, file) in [('Inter', 'OFL-Inter.txt'), ('Lora', 'OFL-Lora.txt')]) {
+      yield LicenseEntryWithLineBreaks([family], await rootBundle.loadString('assets/fonts/$file'));
+    }
+  });
 }
 
 /// A plain `const HomeShell()` below (or a `StatelessWidget` here) would let
@@ -130,53 +142,65 @@ class HomeShell extends ConsumerWidget {
             ),
           ],
         ),
+        // Tab labels grow with the system font only up to ×1.3, as Material's
+        // own navigation bar does: at ×2 five labels can't fit a phone's width.
         child: SafeArea(
-          child: SizedBox(
-            height: 64,
-            child: Row(
-              children: [
-                Expanded(
-                  child: _NavItem(
-                    icon: Icons.dashboard_outlined,
-                    label: l.navHome,
-                    selected: tab == 0,
-                    onTap: () => ref.read(currentTabProvider.notifier).state = 0,
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.3,
+            child: SizedBox(
+              height: 64,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _NavItem(
+                      icon: Icons.dashboard_outlined,
+                      label: l.navHome,
+                      selected: tab == 0,
+                      onTap: () => ref.read(currentTabProvider.notifier).state = 0,
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: _NavItem(
-                    icon: Icons.list_alt,
-                    label: l.navInventory,
-                    selected: tab == 1,
-                    onTap: () => ref.read(currentTabProvider.notifier).state = 1,
+                  Expanded(
+                    child: _NavItem(
+                      icon: Icons.list_alt,
+                      label: l.navInventory,
+                      selected: tab == 1,
+                      onTap: () => ref.read(currentTabProvider.notifier).state = 1,
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: Center(
-                    child: _AddButton(
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const AddItemScreen()),
+                  Expanded(
+                    child: Center(
+                      child: _AddButton(
+                        // A new item lands in the closet, not in the trip, so
+                        // after saving show it in Инвентарь.
+                        onTap: () async {
+                          final newId = await Navigator.of(context).push<int>(
+                            MaterialPageRoute(builder: (_) => const AddItemScreen()),
+                          );
+                          if (newId == null) return;
+                          ref.read(revealItemProvider.notifier).state = newId;
+                          ref.read(currentTabProvider.notifier).state = 1;
+                        },
                       ),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: _NavItem(
-                    icon: Icons.map_outlined,
-                    label: l.navTrips,
-                    selected: tab == 2,
-                    onTap: () => ref.read(currentTabProvider.notifier).state = 2,
+                  Expanded(
+                    child: _NavItem(
+                      icon: Icons.map_outlined,
+                      label: l.navTrips,
+                      selected: tab == 2,
+                      onTap: () => ref.read(currentTabProvider.notifier).state = 2,
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: _NavItem(
-                    icon: Icons.person_outline,
-                    label: l.navProfile,
-                    selected: tab == 3,
-                    onTap: () => ref.read(currentTabProvider.notifier).state = 3,
+                  Expanded(
+                    child: _NavItem(
+                      icon: Icons.person_outline,
+                      label: l.navProfile,
+                      selected: tab == 3,
+                      onTap: () => ref.read(currentTabProvider.notifier).state = 3,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -209,7 +233,19 @@ class _NavItem extends StatelessWidget {
         children: [
           Icon(icon, color: color, size: 24),
           const SizedBox(height: 2),
-          Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w500)),
+          // One line always; a label too long for its slot shrinks a little
+          // rather than wrapping or being cut ("Инвентарь" on a narrow phone).
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w500),
+              ),
+            ),
+          ),
         ],
       ),
     );

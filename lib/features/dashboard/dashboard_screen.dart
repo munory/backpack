@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../common/category_card.dart';
 import '../../common/category_form_sheet.dart';
+import '../../common/dialog_buttons.dart';
 import '../../common/empty_state.dart';
 import '../../common/input_decoration.dart';
 import '../../common/l10n.dart';
@@ -80,36 +81,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ],
         ),
         actions: [
-          Row(
-            children: [
-              Expanded(
-                child: TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-                  child: Text(l.cancel),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton(
-                  // M3 tints a themed FilledButton's background toward the
-                  // seed color's tonal palette by default, which muddies
-                  // our accent — pin it to the real value, same as every
-                  // other primary button.
-                  style: FilledButton.styleFrom(backgroundColor: AppColors.accent),
-                  onPressed: () {
-                    // Save always pops a real number — 0 stands for "cleared
-                    // the field" (there's no separate remove-target button
-                    // to keep the actions row from overflowing with a third
-                    // button). Cancel pops null, so the two stay
-                    // distinguishable.
-                    final parsed = parseInputNumber(controller.text);
-                    Navigator.pop(context, parsed ?? 0.0);
-                  },
-                  child: Text(l.save),
-                ),
-              ),
-            ],
+          DialogButtons(
+            onCancel: () => Navigator.pop(context),
+            confirmLabel: l.save,
+            onConfirm: () {
+              // Save always pops a real number — 0 stands for "cleared the
+              // field" (there's no separate remove-target button). Cancel
+              // pops null, so the two stay distinguishable.
+              final parsed = parseInputNumber(controller.text);
+              Navigator.pop(context, parsed ?? 0.0);
+            },
           ),
         ],
       ),
@@ -195,13 +176,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ),
                 const SizedBox(height: 8),
                 if (_view == _WeightView.total) ...[
-                  Center(
+                  // The hero number stays on one line: with a large system
+                  // font it shrinks to fit instead of breaking "3 кг" apart.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
                     child: Text(
                       targetGrams == null
                           ? formatWeight(context, totalGrams)
                           : switch (formatWeightPair(context, totalGrams, targetGrams)) {
                               (final weight, final target) => '$weight ⁄ $target',
                             },
+                      maxLines: 1,
                       style: weightDisplayStyle(isOverweight: isOverweight),
                     ),
                   ),
@@ -225,8 +210,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     ),
                   ),
                 ] else ...[
-                  Center(
-                    child: Text(formatWeight(context, baseWeightGrams), style: weightDisplayStyle(isOverweight: false)),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      formatWeight(context, baseWeightGrams),
+                      maxLines: 1,
+                      style: weightDisplayStyle(isOverweight: false),
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Center(
@@ -347,15 +337,19 @@ class _WeightViewToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: AppColors.trackBackground, borderRadius: BorderRadius.circular(21)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _segment(_WeightView.total, context.l10n.totalWeight),
-          _segment(_WeightView.base, context.l10n.baseWeight),
-        ],
+    // Shrinks as a whole when a large system font makes it wider than the card.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(color: AppColors.trackBackground, borderRadius: BorderRadius.circular(21)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _segment(_WeightView.total, context.l10n.totalWeight),
+            _segment(_WeightView.base, context.l10n.baseWeight),
+          ],
+        ),
       ),
     );
   }

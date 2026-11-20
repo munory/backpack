@@ -20,7 +20,7 @@ class PrimaryButton extends StatelessWidget {
       overlayColor: Colors.black.withValues(alpha: 0.15),
       elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      textStyle: const TextStyle(fontFamily: appFont, fontSize: 16, fontWeight: FontWeight.w600),
     );
     final labelWidget = Text(label);
 

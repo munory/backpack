@@ -306,7 +306,7 @@
   "clearAllData": "Delete all data",
   "clearAllTitle": "Delete all data?",
   "clearAllBody": "All items, categories and trips will be deleted for good. Your settings stay.",
-  "clearAllConfirm": "Delete everything",
+  "clearAllConfirm": "Delete all",
   "tripDates": "Trip dates",
   "editTrip": "Edit trip",
   "newTrip": "New trip",

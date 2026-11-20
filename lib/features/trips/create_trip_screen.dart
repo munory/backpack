@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/insets.dart';
+import '../../common/dialog_buttons.dart';
 import '../../common/input_decoration.dart';
 import '../../common/l10n.dart';
 import '../../common/primary_button.dart';
@@ -220,7 +222,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
           ],
         ),
         body: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: clearOfSystemBar(context, const EdgeInsets.all(20)),
           children: [
             FieldLabel(l.name),
             SizedBox(
@@ -337,24 +339,11 @@ Future<bool> confirmDeleteTrip(BuildContext context, Trip trip) async {
       title: Text(l.deleteTripTitle(tripName(l, trip))),
       content: Text(l.deleteTripBody, style: TextStyle(color: AppColors.textPrimary, fontSize: 14)),
       actions: [
-        Row(
-          children: [
-            Expanded(
-              child: TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-                child: Text(l.cancel),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: AppColors.overWeight),
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(l.delete),
-              ),
-            ),
-          ],
+        DialogButtons(
+          onCancel: () => Navigator.pop(context, false),
+          confirmLabel: l.delete,
+          onConfirm: () => Navigator.pop(context, true),
+          dangerous: true,
         ),
       ],
     ),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../account/account_provider.dart';
+import '../../common/dialog_buttons.dart';
 import '../../common/l10n.dart';
 import '../../common/theme.dart';
 import '../../common/weight_format.dart';
@@ -162,24 +163,11 @@ class ProfileScreen extends ConsumerWidget {
           style: TextStyle(color: AppColors.textPrimary, fontSize: 14),
         ),
         actions: [
-          Row(
-            children: [
-              Expanded(
-                child: TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-                  child: Text(l.cancel),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: AppColors.overWeight),
-                  onPressed: () => Navigator.pop(context, true),
-                  child: Text(l.clearAllConfirm),
-                ),
-              ),
-            ],
+          DialogButtons(
+            onCancel: () => Navigator.pop(context, false),
+            confirmLabel: l.clearAllConfirm,
+            onConfirm: () => Navigator.pop(context, true),
+            dangerous: true,
           ),
         ],
       ),

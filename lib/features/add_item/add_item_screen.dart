@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/insets.dart';
 import '../../common/app_checkbox.dart';
 import '../../common/category_actions.dart';
 import '../../common/category_form_sheet.dart';
@@ -143,8 +144,9 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
 
     final db = ref.read(databaseProvider);
     final editing = widget.editing;
+    int? newId;
     if (editing == null) {
-      await db.addItem(
+      newId = await db.addItem(
         name: name,
         weightGrams: weightGrams,
         categoryId: _categoryId,
@@ -165,7 +167,9 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
         worn: _worn,
       );
     }
-    if (mounted) Navigator.pop(context);
+    // The new item's id tells whoever opened the screen what to show; null
+    // when an existing item was edited.
+    if (mounted) Navigator.pop(context, newId);
   }
 
 
@@ -216,7 +220,7 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
       ),
       // Scrolls — with every field showing it no longer fits a small phone.
       body: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: clearOfSystemBar(context, const EdgeInsets.all(20)),
           children: [
             FieldLabel(l.itemName),
             SizedBox(

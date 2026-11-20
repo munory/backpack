@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../account/account_provider.dart';
 import '../../account/api_client.dart';
+import '../../common/dialog_buttons.dart';
 import '../../common/input_decoration.dart';
 import '../../common/l10n.dart';
 import '../../common/theme.dart';
@@ -92,24 +93,11 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
         ],
       ),
       actions: [
-        Row(
-          children: [
-            Expanded(
-              child: TextButton(
-                onPressed: _busy ? null : () => Navigator.pop(context, false),
-                style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-                child: Text(l.cancel),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: AppColors.overWeight),
-                onPressed: _busy ? null : () => _delete(needsPassword),
-                child: Text(_busy ? l.pleaseWait : l.deleteAccountConfirm),
-              ),
-            ),
-          ],
+        DialogButtons(
+          onCancel: _busy ? null : () => Navigator.pop(context, false),
+          confirmLabel: _busy ? l.pleaseWait : l.deleteAccountConfirm,
+          onConfirm: _busy ? null : () => _delete(needsPassword),
+          dangerous: true,
         ),
       ],
     );

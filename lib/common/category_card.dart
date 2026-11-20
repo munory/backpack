@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,8 +8,10 @@ import 'app_checkbox.dart';
 import 'category_style.dart';
 import 'item_name.dart';
 import 'l10n.dart';
+import 'reveal_glow.dart';
 import 'selection_bar.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
 import 'weight_format.dart';
 
 /// A subcategory inside a card: its place in the tree and its own items.
@@ -84,6 +88,7 @@ class CategoryCard extends StatefulWidget {
     this.onAddItem,
     this.ownedQuantities,
     this.onTripQuantityChanged,
+    this.revealItemId,
   });
 
   final String title;
@@ -126,6 +131,10 @@ class CategoryCard extends StatefulWidget {
   final Map<int, int>? ownedQuantities;
   final void Function(Item item, int quantity)? onTripQuantityChanged;
 
+  /// A just-added item: if it's in this card, the card opens (and the
+  /// subcategories down to it), scrolls it into view and lights it up.
+  final int? revealItemId;
+
   @override
   State<CategoryCard> createState() => _CategoryCardState();
 }
@@ -135,6 +144,56 @@ class _CategoryCardState extends State<CategoryCard> {
 
   /// Subcategories opened in this card; they all start closed.
   final _openSections = <int>{};
+
+  /// The item glowing right now, and the last one revealed — so the same
+  /// item isn't revealed again on every rebuild while the signal is set.
+  int? _highlightedId;
+  int? _revealedId;
+  final _highlightedRow = GlobalKey();
+  Timer? _highlightTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _maybeReveal();
+  }
+
+  @override
+  void didUpdateWidget(CategoryCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _maybeReveal();
+  }
+
+  @override
+  void dispose() {
+    _highlightTimer?.cancel();
+    super.dispose();
+  }
+
+  void _maybeReveal() {
+    final id = widget.revealItemId;
+    if (id == null || id == _revealedId || !_allItems.any((i) => i.id == id)) return;
+    _revealedId = id;
+    _expanded = true;
+    _highlightedId = id;
+    // Open the subcategory holding the item and every one above it.
+    final byId = {for (final s in widget.sections) s.category.id: s.category};
+    var section = widget.sections.where((s) => s.items.any((i) => i.id == id)).firstOrNull?.category;
+    while (section != null) {
+      _openSections.add(section.id);
+      section = byId[section.parentId];
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = _highlightedRow.currentContext;
+      if (row != null && row.mounted) {
+        Scrollable.ensureVisible(row, alignment: 0.4, duration: const Duration(milliseconds: 300));
+      }
+    });
+    _highlightTimer?.cancel();
+    _highlightTimer = Timer(revealGlowDuration, () {
+      if (mounted) setState(() => _highlightedId = null);
+    });
+  }
 
   bool get _canEdit => widget.category != null && widget.onEditCategory != null;
   bool get _canDelete =>
@@ -239,7 +298,14 @@ class _CategoryCardState extends State<CategoryCard> {
     final icon = category != null ? iconForCategory(category) : Icons.inbox_outlined;
     final hasContent = widget.items.isNotEmpty || widget.sections.isNotEmpty;
 
-    Widget itemRow(Item item) => _ItemRow(
+    // A just-added item gets a glint of light across it (RevealGlow).
+    Widget itemRow(Item item) {
+      return RevealGlow(
+        // Keyed by the revealed item, not by whether it's glowing: a key that
+        // comes and goes would rebuild the row from scratch mid-effect.
+        key: item.id == _revealedId ? _highlightedRow : null,
+        play: item.id == _highlightedId,
+        child: _ItemRow(
           item: item,
           packed: widget.packedItemIds?.contains(item.id),
           onTogglePacked: widget.onTogglePacked,
@@ -252,7 +318,9 @@ class _CategoryCardState extends State<CategoryCard> {
           packTypeLabel: category == null ? packTypeLabel(context.l10n, item.packType ?? PackType.gear) : null,
           ownedQuantity: widget.ownedQuantities?[item.id],
           onTripQuantityChanged: widget.onTripQuantityChanged,
-        );
+        ),
+      );
+    }
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -283,11 +351,12 @@ class _CategoryCardState extends State<CategoryCard> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
+                    child: UnbrokenText(
                       widget.title,
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Text(formatWeight(context, widget.weightGrams)),
                   const SizedBox(width: 4),
                   if ((_canEdit || _canDelete) && !_selecting)

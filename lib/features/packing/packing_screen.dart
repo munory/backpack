@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/insets.dart';
 import '../../common/app_checkbox.dart';
 import '../../common/item_name.dart';
 import '../../common/l10n.dart';
@@ -46,7 +47,7 @@ class PackingScreen extends ConsumerWidget {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        padding: clearOfSystemBar(context, const EdgeInsets.fromLTRB(20, 8, 20, 24)),
         children: [
           Text(
             l.packingHint,

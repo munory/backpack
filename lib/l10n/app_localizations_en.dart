@@ -548,7 +548,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'All items, categories and trips will be deleted for good. Your settings stay.';
 
   @override
-  String get clearAllConfirm => 'Delete everything';
+  String get clearAllConfirm => 'Delete all';
 
   @override
   String get tripDates => 'Trip dates';

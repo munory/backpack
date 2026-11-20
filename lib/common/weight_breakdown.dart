@@ -91,11 +91,24 @@ class WeightLegend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceAround,
-      children: [
-        for (final type in PackType.values) _LegendItem(type: type, grams: byType[type] ?? 0),
-      ],
+    // With a large system font the three don't fit the card: then they
+    // shrink together, all by the same amount, rather than run off the edge.
+    return LayoutBuilder(
+      builder: (context, constraints) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: constraints.maxWidth),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              for (final type in PackType.values) ...[
+                if (type != PackType.values.first) const SizedBox(width: 12),
+                _LegendItem(type: type, grams: byType[type] ?? 0),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

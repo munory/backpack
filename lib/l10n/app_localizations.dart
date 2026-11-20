@@ -977,7 +977,7 @@ abstract class AppLocalizations {
   /// No description provided for @clearAllConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Delete everything'**
+  /// **'Delete all'**
   String get clearAllConfirm;
 
   /// No description provided for @tripDates.

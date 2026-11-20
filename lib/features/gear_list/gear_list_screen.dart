@@ -9,6 +9,7 @@ import '../../common/empty_state.dart';
 import '../../common/input_decoration.dart';
 import '../../common/item_name.dart';
 import '../../common/l10n.dart';
+import '../../common/navigation.dart';
 import '../../common/selection_bar.dart';
 import '../../common/theme.dart';
 import '../../common/trip_switcher.dart';
@@ -66,6 +67,14 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
     if (mounted) _clearSelection();
   }
 
+  /// Opens adding an item and, once it's saved, shows it here.
+  Future<void> _addItem({int? categoryId}) async {
+    final newId = await Navigator.of(context).push<int>(
+      MaterialPageRoute(builder: (_) => AddItemScreen(initialCategoryId: categoryId)),
+    );
+    if (newId != null) ref.read(revealItemProvider.notifier).state = newId;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -95,10 +104,20 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
         title: l.emptyInventory,
         ctaLabel: l.addFirstItem,
         ctaIcon: Icons.add,
-        onCta: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const AddItemScreen()),
-        ),
+        onCta: _addItem,
       );
+    }
+
+    // Handed to the cards once; cleared as soon as the new item has arrived
+    // from the database (it can take a frame or two), so coming back to
+    // Инвентарь later doesn't open the category again.
+    final revealId = ref.watch(revealItemProvider);
+    if (revealId != null && (itemsAsync.value ?? const []).any((i) => i.id == revealId)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ref.read(revealItemProvider) == revealId) {
+          ref.read(revealItemProvider.notifier).state = null;
+        }
+      });
     }
 
     final itemCount = itemsAsync.value?.length ?? 0;
@@ -188,14 +207,8 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
                 ),
                 selectedItemIds: _selected,
                 onToggleSelected: _toggleSelected,
-                onAddItem: entry.category == null
-                    ? null
-                    : () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                AddItemScreen(initialCategoryId: entry.category!.id),
-                          ),
-                        ),
+                onAddItem: entry.category == null ? null : () => _addItem(categoryId: entry.category!.id),
+                revealItemId: revealId,
                 onEditCategory: (category) => showCategoryFormSheet(context, editing: category),
                 onDeleteCategory: (category) =>
                     deleteCategoryWithConfirmation(context, db, category),
@@ -621,7 +634,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                 backgroundColor: AppColors.accent,
                 minimumSize: const Size.fromHeight(48),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                textStyle: const TextStyle(fontWeight: FontWeight.bold),
+                textStyle: const TextStyle(fontFamily: appFont, fontWeight: FontWeight.bold),
               ),
               child: Text(l.showItems(l.itemCount(count))),
             ),

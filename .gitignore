@@ -46,3 +46,6 @@ app.*.map.json
 
 # Claude Code local settings (personal permission overrides, not shared)
 .claude/
+
+# Screens rendered by test/layout_test.dart for a look
+test/shots/

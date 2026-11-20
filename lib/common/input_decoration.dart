@@ -47,12 +47,16 @@ class FieldLabel extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            text,
-            style: TextStyle(
-              color: AppColors.textPrimary.withValues(alpha: 0.7),
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+          // Wraps onto a second line when it's longer than the field is
+          // wide ("Целевой вес рюкзака, кг (необязательно)" with a large font).
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: AppColors.textPrimary.withValues(alpha: 0.7),
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
           if (trailing != null) ...[const SizedBox(width: 4), trailing!],

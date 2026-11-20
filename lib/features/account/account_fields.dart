@@ -216,7 +216,7 @@ class TextLink extends StatelessWidget {
         foregroundColor: AppColors.accent,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         minimumSize: const Size(0, 40),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(fontFamily: appFont, fontSize: 14, fontWeight: FontWeight.w600),
       ),
       child: Text(label),
     );

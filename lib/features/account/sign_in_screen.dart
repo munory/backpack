@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../account/account_provider.dart';
 import '../../account/api_client.dart';
+import '../../common/insets.dart';
 import '../../common/input_decoration.dart';
 import '../../common/l10n.dart';
 import '../../common/primary_button.dart';
@@ -192,7 +193,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         ),
         body: AutofillGroup(
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            padding: clearOfSystemBar(context, const EdgeInsets.all(20)),
             children: [
               // Kept in place (only hidden) during the code step, so the
               // password manager still sees the email and password when the

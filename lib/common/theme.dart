@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../data/database.dart';
 
@@ -211,25 +210,32 @@ Color colorForCondition(ItemCondition condition) => switch (condition) {
 
 /// The accent display style for the hero pack-weight number.
 TextStyle weightDisplayStyle({required bool isOverweight}) {
-  return GoogleFonts.lora(
+  return TextStyle(
+    fontFamily: accentFont,
     fontSize: 34,
     fontWeight: FontWeight.w500,
     color: isOverweight ? AppColors.overWeight : AppColors.textPrimary,
   );
 }
 
+// Bundled in assets/fonts (not fetched from Google Fonts at run time): the
+// app works offline, so the text has to look and measure the same without a
+// network, and the store listing can say it makes no third-party requests.
+const appFont = 'Inter';
+const accentFont = 'Lora';
+
 ThemeData buildAppTheme() {
   final brightness = _isDark ? Brightness.dark : Brightness.light;
-  final interRegular = GoogleFonts.interTextTheme();
-  final textTheme = interRegular.copyWith(
-    titleLarge: GoogleFonts.inter(fontWeight: FontWeight.w500, fontSize: 22),
-    titleMedium: GoogleFonts.inter(fontWeight: FontWeight.w500, fontSize: 16),
-    titleSmall: GoogleFonts.inter(fontWeight: FontWeight.w500, fontSize: 14),
-    labelLarge: GoogleFonts.inter(fontWeight: FontWeight.w500, fontSize: 14),
+  final textTheme = const TextTheme().copyWith(
+    titleLarge: TextStyle(fontFamily: appFont, fontWeight: FontWeight.w500, fontSize: 22),
+    titleMedium: TextStyle(fontFamily: appFont, fontWeight: FontWeight.w500, fontSize: 16),
+    titleSmall: TextStyle(fontFamily: appFont, fontWeight: FontWeight.w500, fontSize: 14),
+    labelLarge: TextStyle(fontFamily: appFont, fontWeight: FontWeight.w500, fontSize: 14),
   );
 
   return ThemeData(
     useMaterial3: true,
+    fontFamily: appFont,
     brightness: brightness,
     scaffoldBackgroundColor: AppColors.background,
     colorScheme: ColorScheme.fromSeed(
@@ -249,7 +255,8 @@ ThemeData buildAppTheme() {
       backgroundColor: AppColors.background,
       foregroundColor: AppColors.textPrimary,
       elevation: 0,
-      titleTextStyle: GoogleFonts.inter(
+      titleTextStyle: TextStyle(
+        fontFamily: appFont,
         fontWeight: FontWeight.w500,
         fontSize: 18,
         color: AppColors.textPrimary,
@@ -302,7 +309,7 @@ ThemeData buildAppTheme() {
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(color: AppColors.textPrimary.withValues(alpha: 0.2)),
       ),
-      textStyle: GoogleFonts.inter(color: AppColors.textPrimary, fontSize: 14),
+      textStyle: TextStyle(fontFamily: appFont, color: AppColors.textPrimary, fontSize: 14),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: AppColors.background,
@@ -311,7 +318,8 @@ ThemeData buildAppTheme() {
       indicatorColor: Colors.transparent,
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
-        return GoogleFonts.inter(
+        return TextStyle(
+          fontFamily: appFont,
           fontSize: 12,
           fontWeight: FontWeight.w500,
           color: selected ? AppColors.accent : AppColors.textSecondary,

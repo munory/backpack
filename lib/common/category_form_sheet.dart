@@ -296,7 +296,7 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
                         backgroundColor:
                             _nameController.text.trim().isEmpty ? null : AppColors.accent,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        textStyle: const TextStyle(fontWeight: FontWeight.bold),
+                        textStyle: const TextStyle(fontFamily: appFont, fontWeight: FontWeight.bold),
                       ),
                       child: Text(editing == null ? l.create : l.save),
                     ),

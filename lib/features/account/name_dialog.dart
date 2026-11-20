@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../account/account_provider.dart';
+import '../../common/dialog_buttons.dart';
 import '../../common/input_decoration.dart';
 import '../../common/l10n.dart';
 import '../../common/theme.dart';
@@ -82,24 +83,10 @@ class _NameDialogState extends ConsumerState<_NameDialog> {
         ],
       ),
       actions: [
-        Row(
-          children: [
-            Expanded(
-              child: TextButton(
-                onPressed: _busy ? null : () => Navigator.pop(context),
-                style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-                child: Text(l.cancel),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: AppColors.accent),
-                onPressed: _busy ? null : _save,
-                child: Text(_busy ? l.pleaseWait : l.save),
-              ),
-            ),
-          ],
+        DialogButtons(
+          onCancel: _busy ? null : () => Navigator.pop(context),
+          confirmLabel: _busy ? l.pleaseWait : l.save,
+          onConfirm: _busy ? null : _save,
         ),
       ],
     );

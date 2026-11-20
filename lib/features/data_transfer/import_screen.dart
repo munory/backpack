@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/insets.dart';
 import '../../common/input_decoration.dart';
 import '../../common/item_name.dart';
 import '../../common/l10n.dart';
@@ -123,7 +124,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
         : const <ImportedItem>[];
 
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: clearOfSystemBar(context, const EdgeInsets.all(20)),
       children: [
         Text(l.importMappingTitle, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
         const SizedBox(height: 4),

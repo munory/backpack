@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/database.dart';
 import 'app_checkbox.dart';
+import 'dialog_buttons.dart';
 import 'l10n.dart';
 import 'theme.dart';
 
@@ -100,24 +101,11 @@ Future<bool> _confirm(BuildContext context, {required String title, required Str
         ],
       ),
       actions: [
-        Row(
-          children: [
-            Expanded(
-              child: TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-                child: Text(l.cancel),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: AppColors.overWeight),
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(l.delete),
-              ),
-            ),
-          ],
+        DialogButtons(
+          onCancel: () => Navigator.pop(context, false),
+          confirmLabel: l.delete,
+          onConfirm: () => Navigator.pop(context, true),
+          dangerous: true,
         ),
       ],
     ),
