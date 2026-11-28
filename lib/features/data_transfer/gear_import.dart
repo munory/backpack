@@ -12,19 +12,23 @@ import '../../data/database.dart';
 // Reading a file into a plain table
 // ---------------------------------------------------------------------------
 
-/// A spreadsheet reduced to text: the first non-empty row as headers, the
-/// rest as rows. Every row is padded to the header width.
+typedef ImportRow = ({int lineNumber, List<String> cells});
+
+/// The first non-empty row supplies the headers. Data rows retain their
+/// original line numbers even when the spreadsheet has blank rows.
 class ImportTable {
-  ImportTable(this.headers, List<List<String>> rows)
+  ImportTable._(this.headers, List<ImportRow> rows)
       : rows = [
           for (final r in rows)
-            if (r.any((c) => c.trim().isNotEmpty))
-              [...r, for (var i = r.length; i < headers.length; i++) ''],
+            (lineNumber: r.lineNumber, cells: [...r.cells, for (var i = r.cells.length; i < headers.length; i++) '']),
         ];
 
   final List<String> headers;
-  final List<List<String>> rows;
+  final List<ImportRow> rows;
 }
+
+List<ImportRow> _nonEmptyRows(Iterable<ImportRow> rows) =>
+    rows.where((row) => row.cells.any((cell) => cell.trim().isNotEmpty)).toList();
 
 /// Reads a .csv or .xlsx file. Throws [FormatException] for anything else
 /// or a file with no rows at all.
@@ -40,10 +44,11 @@ ImportTable readImportTable(List<int> bytes, String fileName) {
 ImportTable _readXlsx(List<int> bytes) {
   final book = xl.Excel.decodeBytes(bytes);
   for (final sheet in book.tables.values) {
-    final rows = [
-      for (final row in sheet.rows) [for (final cell in row) _cellText(cell?.value)],
-    ].where((r) => r.any((c) => c.trim().isNotEmpty)).toList();
-    if (rows.isNotEmpty) return ImportTable(rows.first, rows.skip(1).toList());
+    final rows = _nonEmptyRows([
+      for (final (index, row) in sheet.rows.indexed)
+        (lineNumber: index + 1, cells: [for (final cell in row) _cellText(cell?.value)]),
+    ]);
+    if (rows.isNotEmpty) return ImportTable._(rows.first.cells, rows.sublist(1));
   }
   throw const FormatException('empty');
 }
@@ -65,10 +70,12 @@ ImportTable parseCsv(String text) {
   if (text.startsWith('﻿')) text = text.substring(1);
   final separator = _detectSeparator(text);
 
-  final rows = <List<String>>[];
+  final rows = <ImportRow>[];
   var row = <String>[];
   final field = StringBuffer();
   var inQuotes = false;
+  var line = 1;
+  var rowStart = 1;
   for (var i = 0; i < text.length; i++) {
     final ch = text[i];
     if (inQuotes) {
@@ -81,6 +88,7 @@ ImportTable parseCsv(String text) {
         }
       } else {
         field.write(ch);
+        if (ch == '\n' || (ch == '\r' && (i + 1 == text.length || text[i + 1] != '\n'))) line++;
       }
     } else if (ch == '"') {
       inQuotes = true;
@@ -91,19 +99,20 @@ ImportTable parseCsv(String text) {
       if (ch == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++;
       row.add(field.toString());
       field.clear();
-      rows.add(row);
+      rows.add((lineNumber: rowStart, cells: row));
       row = [];
+      rowStart = ++line;
     } else {
       field.write(ch);
     }
   }
   if (field.isNotEmpty || row.isNotEmpty) {
     row.add(field.toString());
-    rows.add(row);
+    rows.add((lineNumber: rowStart, cells: row));
   }
-  final nonEmpty = rows.where((r) => r.any((c) => c.trim().isNotEmpty)).toList();
+  final nonEmpty = _nonEmptyRows(rows);
   if (nonEmpty.isEmpty) throw const FormatException('empty');
-  return ImportTable(nonEmpty.first, nonEmpty.skip(1).toList());
+  return ImportTable._(nonEmpty.first.cells, nonEmpty.sublist(1));
 }
 
 /// Semicolon or tab if one appears the same number of times in each of the
@@ -201,6 +210,8 @@ const _synonyms = {
   return (h.replaceAll('.', '').trim(), null);
 }
 
+MassUnit? importHeaderUnit(String header) => _splitHeaderUnit(header).$2;
+
 /// The best guess at a mapping from the headers alone. For a weight
 /// column, "per item" beats "total": totals already include the quantity.
 ColumnMapping guessMapping(List<String> headers, {required MassUnit defaultUnit}) {
@@ -268,13 +279,23 @@ class ImportedItem {
 }
 
 class ImportResult {
-  const ImportResult(this.items, {required this.skipped});
+  const ImportResult(this.items, {required this.skippedRows});
 
   final List<ImportedItem> items;
+  final List<SkippedImportRow> skippedRows;
 
-  /// Rows that had something in them but no usable name or weight.
-  final int skipped;
+  int get skipped => skippedRows.length;
 }
+
+enum ImportRowIssue { missingName, missingWeight, invalidWeight }
+
+typedef SkippedImportRow = ({
+  int lineNumber,
+  String name,
+  String weight,
+  int? weightGrams,
+  List<ImportRowIssue> issues,
+});
 
 /// A number with an optional unit right after it: "120", "1,5 кг",
 /// "7.05oz". Null if there's no number.
@@ -282,7 +303,8 @@ class ImportResult {
   final match =
       RegExp(r'^\s*(\d+(?:[.,]\d+)?)\s*([a-zA-Zа-яА-Я.]*)\s*$').firstMatch(text);
   if (match == null) return null;
-  final value = double.parse(match.group(1)!.replaceAll(',', '.'));
+  final value = double.tryParse(match.group(1)!.replaceAll(',', '.'));
+  if (value == null || !value.isFinite) return null;
   final unitText = match.group(2)!;
   return (value, unitText.isEmpty ? null : parseUnit(unitText));
 }
@@ -329,16 +351,24 @@ ImportResult parseRows(ImportTable table, ColumnMapping mapping) {
   }
 
   final items = <ImportedItem>[];
-  var skipped = 0;
-  for (final row in table.rows) {
+  final skipped = <SkippedImportRow>[];
+  for (final (lineNumber: lineNumber, cells: row) in table.rows) {
     final name = cell(row, ImportField.name);
-    final weight = parseWeightCell(cell(row, ImportField.weight));
-    if (name.isEmpty || weight == null) {
-      skipped++;
+    final weightText = cell(row, ImportField.weight);
+    final weight = parseWeightCell(weightText);
+    final unit = weight?.$2 ?? parseUnit(cell(row, ImportField.unit)) ?? mapping.defaultUnit;
+    final grams = weight == null ? null : weight.$1 * unit.grams;
+    if (name.isEmpty || grams == null || !grams.isFinite) {
+      skipped.add((lineNumber: lineNumber, name: name, weight: weightText,
+        weightGrams: grams != null && grams.isFinite ? grams.round() : null, issues: [
+        if (name.isEmpty) ImportRowIssue.missingName,
+        if (weightText.isEmpty)
+          ImportRowIssue.missingWeight
+        else if (grams == null || !grams.isFinite)
+          ImportRowIssue.invalidWeight,
+      ]));
       continue;
     }
-    final (value, cellUnit) = weight;
-    final unit = cellUnit ?? parseUnit(cell(row, ImportField.unit)) ?? mapping.defaultUnit;
     final quantity = int.tryParse(cell(row, ImportField.quantity).split(RegExp(r'[.,]')).first);
     final category = cell(row, ImportField.category);
     final parent = cell(row, ImportField.parentCategory);
@@ -346,7 +376,7 @@ ImportResult parseRows(ImportTable table, ColumnMapping mapping) {
 
     items.add(ImportedItem(
       name: name,
-      weightGrams: (value * unit.grams).round(),
+      weightGrams: grams.round(),
       quantity: quantity == null || quantity < 1 ? 1 : quantity,
       categoryName: category.isEmpty ? null : category,
       parentCategoryName: parent.isEmpty ? null : parent,
@@ -360,7 +390,7 @@ ImportResult parseRows(ImportTable table, ColumnMapping mapping) {
       worn: _isMarked(cell(row, ImportField.worn)),
     ));
   }
-  return ImportResult(items, skipped: skipped);
+  return ImportResult(items, skippedRows: skipped);
 }
 
 /// Items already in the closet — same name and same category, ignoring
@@ -375,7 +405,8 @@ Set<int> findDuplicates(
   String key(String name, String? category) =>
       '${_norm(name)}\u0000${_norm(category ?? '')}';
   final have = {
-    for (final i in existing) key(i.name, categoryById[i.categoryId]?.name),
+    for (final item in existing)
+      for (final name in categoryById[item.categoryId]?.recognizedNames ?? const {''}) key(item.name, name),
   };
   return {
     for (var i = 0; i < incoming.length; i++)
@@ -385,7 +416,7 @@ Set<int> findDuplicates(
 
 /// How many categories the import would add that don't exist yet.
 int countNewCategories(List<ImportedItem> incoming, List<Category> categories) {
-  final have = {for (final c in categories) _norm(c.name)};
+  final have = {for (final c in categories) for (final name in c.recognizedNames) _norm(name)};
   final names = <String>{
     for (final i in incoming) ...[
       if (i.categoryName != null) _norm(i.categoryName!),
@@ -441,9 +472,16 @@ Future<int> importItems(AppDatabase db, List<ImportedItem> items) {
     var colorIndex = 0;
 
     Future<Category> findOrCreate(String name, {Category? parent, PackType? packType}) async {
+      final key = _norm(name);
+      Category? starterMatch;
       for (final c in categories) {
-        if (_norm(c.name) == _norm(name) && (parent == null || c.parentId == parent.id)) return c;
+        if (parent != null && c.parentId != parent.id) continue;
+        if (_norm(c.name) == key) return c;
+        if (c.starterKey != null && c.recognizedNames.any((candidate) => _norm(candidate) == key)) {
+          starterMatch ??= c;
+        }
       }
+      if (starterMatch != null) return starterMatch;
       // A subcategory always shares its root's section, as everywhere else.
       final type = parent?.packType ?? packType ?? PackType.gear;
       final id = await db.into(db.categories).insert(CategoriesCompanion.insert(

@@ -1,5 +1,5 @@
 import 'package:backpack/data/database.dart';
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -119,7 +119,9 @@ void main() {
     expect(items.map((i) => i.condition), [ItemCondition.newItem, ItemCondition.wornOut]);
     expect(items.every((i) => i.uuid.length == 36 && i.updatedAt > 0), isTrue);
     expect(items.map((i) => i.uuid).toSet(), hasLength(2));
-    expect((await old.select(old.categories).getSingle()).uuid, hasLength(36));
+    final kitchen = await old.select(old.categories).getSingle();
+    expect(kitchen.uuid, hasLength(36));
+    expect(kitchen.starterKey, isNull);
     final trip = await old.select(old.trips).getSingle();
     expect(trip.uuid, hasLength(36));
     expect((await old.select(old.tripItems).getSingle()).inBag, isTrue);
@@ -131,5 +133,28 @@ void main() {
       [for (final d in await old.select(old.syncDeletions).get()) d.entity],
       ['trip_items', 'trips'],
     );
+  });
+
+  test('schema 23 keeps the names and links of categories from schema 22', () async {
+    final old = AppDatabase.forTesting(NativeDatabase.memory(setup: (raw) {
+      raw.execute('''
+        CREATE TABLE categories (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL, parent_id INTEGER NULL REFERENCES categories(id),
+          pack_type INTEGER NOT NULL, icon TEXT NULL, color TEXT NULL,
+          uuid TEXT NOT NULL, updated_at INTEGER NOT NULL);
+        INSERT INTO categories (id, name, pack_type, uuid, updated_at)
+          VALUES (1, 'Kitchen', 1, 'starter-from-before', 42);
+        INSERT INTO categories (id, name, parent_id, pack_type, uuid, updated_at)
+          VALUES (2, 'Stoves', 1, 1, 'custom', 43);
+        PRAGMA user_version = 22;
+      ''');
+    }));
+    addTearDown(old.close);
+
+    final categories = await (old.select(old.categories)..orderBy([(c) => OrderingTerm.asc(c.id)])).get();
+    expect(categories.map((c) => (c.name, c.starterKey, c.parentId, c.updatedAt)), [
+      ('Kitchen', null, null, 42),
+      ('Stoves', null, 1, 43),
+    ]);
   });
 }

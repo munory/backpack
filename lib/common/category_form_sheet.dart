@@ -57,6 +57,7 @@ Set<int> _descendantIds(int categoryId, List<Category> all) {
 /// category in place instead of creating a new one. Returns the created or
 /// edited category's id, or null if the user cancelled.
 Future<int?> showCategoryFormSheet(BuildContext context, {Category? editing}) {
+  final initialName = editing?.localizedName(context.l10n) ?? '';
   return showModalBottomSheet<int>(
     context: context,
     isScrollControlled: true,
@@ -66,14 +67,15 @@ Future<int?> showCategoryFormSheet(BuildContext context, {Category? editing}) {
     ),
     builder: (context) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: _CategoryFormDialog(editing: editing),
+      child: _CategoryFormDialog(editing: editing, initialName: initialName),
     ),
   );
 }
 
 class _CategoryFormDialog extends ConsumerStatefulWidget {
-  const _CategoryFormDialog({this.editing});
+  const _CategoryFormDialog({this.editing, required this.initialName});
   final Category? editing;
+  final String initialName;
 
   @override
   ConsumerState<_CategoryFormDialog> createState() => _CategoryFormDialogState();
@@ -92,7 +94,7 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
     super.initState();
     final editing = widget.editing;
     if (editing != null) {
-      _nameController.text = editing.name;
+      _nameController.text = widget.initialName;
       _parentId = editing.parentId;
       _packType = editing.packType;
       _icon = editing.icon ?? _icon;
@@ -123,10 +125,12 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
     final key = nameKey(_nameController.text);
     if (key.isEmpty) return null;
     for (final c in categories) {
-      if (c.id == widget.editing?.id || c.parentId != _parentId || nameKey(c.name) != key) continue;
+      if (c.id == widget.editing?.id || c.parentId != _parentId) continue;
+      if (!c.recognizedNames.any((name) => nameKey(name) == key)) continue;
       final l = context.l10n;
       final parent = categories.where((p) => p.id == _parentId).firstOrNull;
-      return parent == null ? l.categoryNameTaken(c.name) : l.subcategoryNameTaken(c.name, parent.name);
+      final name = c.localizedName(l);
+      return parent == null ? l.categoryNameTaken(name) : l.subcategoryNameTaken(name, parent.localizedName(l));
     }
     return null;
   }
@@ -157,7 +161,7 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
     } else {
       await db.updateCategory(
         id: editing.id,
-        name: name,
+        name: name == widget.initialName ? null : name,
         parentId: _parentId,
         packType: packType,
         icon: _icon,
@@ -252,7 +256,7 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
                 options: [
                   SelectOption(null, l.noParent),
                   for (final f in flat)
-                    SelectOption(f.category.id, f.category.name, depth: f.depth),
+                    SelectOption(f.category.id, f.category.localizedName(l), depth: f.depth),
                 ],
               ),
               if (_parentId == null) ...[

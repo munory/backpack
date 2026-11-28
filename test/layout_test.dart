@@ -6,6 +6,7 @@
 //   flutter test test/layout_test.dart --update-goldens --dart-define=SHOTS=true
 // writes PNGs to test/shots/ (ignored by git).
 import 'package:backpack/common/l10n.dart';
+import 'package:backpack/common/narrow_screen.dart';
 import 'package:backpack/common/navigation.dart';
 import 'package:backpack/common/theme.dart';
 import 'package:backpack/data/database.dart';
@@ -32,6 +33,12 @@ const _phones = [
   (width: 360.0, font: 1.3), // a common phone with "large" text
   (width: 384.0, font: 1.0), // her S23 Ultra
   (width: 384.0, font: 2.0), // the largest font Android offers
+];
+
+const _navigationWidths = [
+  (width: 599.0, font: 1.0),
+  (width: 600.0, font: 1.3),
+  (width: 960.0, font: 1.0),
 ];
 
 /// A screen, opened the way the app opens it.
@@ -61,8 +68,8 @@ void main() {
   });
 
   for (final lang in ['ru', 'en']) {
-    for (final phone in _phones) {
-      for (final screen in _screens) {
+    for (final screen in _screens) {
+      for (final phone in [..._phones, if (screen.tab == 0) ..._navigationWidths]) {
         final label = '${screen.name} · $lang · ${phone.width.toInt()}dp · font ×${phone.font}';
         testWidgets(label, (tester) async {
           final db = AppDatabase.forTesting(NativeDatabase.memory(), seedLanguage: lang);
@@ -91,7 +98,8 @@ void main() {
                 localizationsDelegates: AppLocalizations.localizationsDelegates,
                 builder: (context, child) => MediaQuery(
                   data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(phone.font)),
-                  child: child!,
+                  // As in the app: the smallest phones get slightly smaller text.
+                  child: Builder(builder: (context) => fitTextToNarrowScreens(context, child)),
                 ),
                 home: screen.build(),
               ),
@@ -111,6 +119,32 @@ void main() {
             FlutterError.onError = reportError;
           }
           expect(problems.toSet().toList(), isEmpty);
+          if (screen.tab == 0) {
+            final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+            final navigation = find.byWidget(scaffold.bottomNavigationBar!);
+            final wide = phone.width >= 600;
+            expect(tester.getSize(navigation).height, wide ? 72 : 64);
+            expect(tester.getSize(navigation).width, phone.width);
+
+            final row = find.descendant(of: navigation, matching: find.byType(Row));
+            expect(tester.getSize(row).width, wide ? 480 : phone.width);
+            expect(tester.getCenter(row).dx, tester.getCenter(navigation).dx);
+
+            final homeIcon = find.descendant(of: navigation, matching: find.byIcon(Icons.dashboard_outlined));
+            expect(tester.widget<Icon>(homeIcon).size, wide ? 28 : 24);
+
+            final l = tester.element(homeIcon).l10n;
+            final homeLabel = find.descendant(of: navigation, matching: find.text(l.navHome));
+            final labelSize = wide ? 14 : phone.width < 360 ? 10 : 11;
+            expect(tester.widget<Text>(homeLabel).style!.fontSize, labelSize);
+
+            final packingSubtitle = find.text(l.packingSubtitle);
+            final packingCount = find.text(l.nOfM(1, 6));
+            expect(
+              tester.getTopLeft(packingCount).dx - tester.getTopRight(packingSubtitle).dx,
+              greaterThanOrEqualTo(10),
+            );
+          }
         });
       }
     }

@@ -46,3 +46,14 @@ String packTypeLabel(AppLocalizations l, PackType t) => switch (t) {
 /// A trip's name as shown — the draft is always just "Черновик"/"Draft" in
 /// the current language, whatever was stored when it was created.
 String tripName(AppLocalizations l, Trip t) => t.isDraft ? l.draft : t.name;
+
+extension CategoryLocalization on Category {
+  String localizedName(AppLocalizations l) => starterKey?.label(l) ?? name;
+
+  /// Both translations can refer to the same starter in a form or import.
+  Set<String> get recognizedNames => {
+        name,
+        if (starterKey case final starter?)
+          for (final locale in AppLocalizations.supportedLocales) starter.label(lookupAppLocalizations(locale)),
+      };
+}

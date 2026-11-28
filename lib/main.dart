@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'common/l10n.dart';
+import 'common/narrow_screen.dart';
 import 'common/navigation.dart';
 import 'common/theme.dart';
 import 'common/weight_format.dart';
@@ -101,6 +102,7 @@ class _BackpackAppState extends State<BackpackApp> with WidgetsBindingObserver {
       locale: localeFor(appLanguage.value),
       supportedLocales: const [Locale('en'), Locale('ru')],
       localizationsDelegates: AppLocalizations.localizationsDelegates,
+      builder: fitTextToNarrowScreens,
       // Not `const` — a `const HomeShell()` would be the exact same object
       // reference on every rebuild, and Flutter skips rebuilding a child
       // entirely when it's handed the identical widget instance again, which
@@ -110,6 +112,9 @@ class _BackpackAppState extends State<BackpackApp> with WidgetsBindingObserver {
   }
 }
 
+const _wideNavigationWidth = 600.0;
+const _wideNavigationRowWidth = 480.0;
+
 class HomeShell extends ConsumerWidget {
   const HomeShell({super.key});
 
@@ -117,6 +122,7 @@ class HomeShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tab = ref.watch(currentTabProvider);
     final l = context.l10n;
+    final wideNavigation = MediaQuery.sizeOf(context).width >= _wideNavigationWidth;
     // Keeps sync running for as long as the app is: it starts and stops
     // with signing in and out by itself.
     ref.watch(syncProvider);
@@ -145,61 +151,65 @@ class HomeShell extends ConsumerWidget {
         // Tab labels grow with the system font only up to ×1.3, as Material's
         // own navigation bar does: at ×2 five labels can't fit a phone's width.
         child: SafeArea(
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.3,
-            child: SizedBox(
-              height: 64,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _NavItem(
-                      icon: Icons.dashboard_outlined,
-                      label: l.navHome,
-                      selected: tab == 0,
-                      onTap: () => ref.read(currentTabProvider.notifier).state = 0,
-                    ),
-                  ),
-                  Expanded(
-                    child: _NavItem(
-                      icon: Icons.list_alt,
-                      label: l.navInventory,
-                      selected: tab == 1,
-                      onTap: () => ref.read(currentTabProvider.notifier).state = 1,
-                    ),
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: _AddButton(
-                        // A new item lands in the closet, not in the trip, so
-                        // after saving show it in Инвентарь.
-                        onTap: () async {
-                          final newId = await Navigator.of(context).push<int>(
-                            MaterialPageRoute(builder: (_) => const AddItemScreen()),
-                          );
-                          if (newId == null) return;
-                          ref.read(revealItemProvider.notifier).state = newId;
-                          ref.read(currentTabProvider.notifier).state = 1;
-                        },
+          child: Align(
+            heightFactor: 1,
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
+              child: SizedBox(
+                width: wideNavigation ? _wideNavigationRowWidth : double.infinity,
+                height: wideNavigation ? 72 : 64,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _NavItem(
+                        icon: Icons.dashboard_outlined,
+                        label: l.navHome,
+                        selected: tab == 0,
+                        onTap: () => ref.read(currentTabProvider.notifier).state = 0,
                       ),
                     ),
-                  ),
-                  Expanded(
-                    child: _NavItem(
-                      icon: Icons.map_outlined,
-                      label: l.navTrips,
-                      selected: tab == 2,
-                      onTap: () => ref.read(currentTabProvider.notifier).state = 2,
+                    Expanded(
+                      child: _NavItem(
+                        icon: Icons.list_alt,
+                        label: l.navInventory,
+                        selected: tab == 1,
+                        onTap: () => ref.read(currentTabProvider.notifier).state = 1,
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: _NavItem(
-                      icon: Icons.person_outline,
-                      label: l.navProfile,
-                      selected: tab == 3,
-                      onTap: () => ref.read(currentTabProvider.notifier).state = 3,
+                    Expanded(
+                      child: Center(
+                        child: _AddButton(
+                          // A new item lands in the closet, not in the trip, so
+                          // after saving show it in Инвентарь.
+                          onTap: () async {
+                            final newId = await Navigator.of(context).push<int>(
+                              MaterialPageRoute(builder: (_) => const AddItemScreen()),
+                            );
+                            if (newId == null) return;
+                            ref.read(revealItemProvider.notifier).state = newId;
+                            ref.read(currentTabProvider.notifier).state = 1;
+                          },
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                    Expanded(
+                      child: _NavItem(
+                        icon: Icons.map_outlined,
+                        label: l.navTrips,
+                        selected: tab == 2,
+                        onTap: () => ref.read(currentTabProvider.notifier).state = 2,
+                      ),
+                    ),
+                    Expanded(
+                      child: _NavItem(
+                        icon: Icons.person_outline,
+                        label: l.navProfile,
+                        selected: tab == 3,
+                        onTap: () => ref.read(currentTabProvider.notifier).state = 3,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -225,13 +235,19 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = selected ? AppColors.accent : AppColors.textSecondary;
+    final width = MediaQuery.sizeOf(context).width;
+    final labelSize = switch (width) {
+      >= _wideNavigationWidth => 14.0,
+      < narrowScreenWidth => 10.0,
+      _ => 11.0,
+    };
     return InkWell(
       onTap: onTap,
       customBorder: const CircleBorder(),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: color, size: 24),
+          Icon(icon, color: color, size: width >= _wideNavigationWidth ? 28 : 24),
           const SizedBox(height: 2),
           // One line always; a label too long for its slot shrinks a little
           // rather than wrapping or being cut ("Инвентарь" on a narrow phone).
@@ -242,7 +258,11 @@ class _NavItem extends StatelessWidget {
               child: Text(
                 label,
                 maxLines: 1,
-                style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w500),
+                style: TextStyle(
+                  color: color,
+                  fontSize: labelSize,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ),

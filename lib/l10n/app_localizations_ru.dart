@@ -284,6 +284,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get wornTag => 'надето';
 
   @override
+  String get wornBadge => 'На себе';
+
+  @override
   String get wornColumn => 'Надето';
 
   @override
@@ -436,14 +439,51 @@ class AppLocalizationsRu extends AppLocalizations {
   String get exportLighterPack => 'Экспорт для LighterPack (CSV)';
 
   @override
-  String get importTitle => 'Импорт';
+  String get importTitle => 'Импорт в Инвентарь';
 
   @override
-  String get importMappingTitle => 'Что в какой колонке?';
+  String get importMappingTitle => 'Колонки файла';
 
   @override
-  String get importMappingHint =>
-      'Мы угадали, что смогли, — проверь и поправь. Обязательны название и вес.';
+  String get importPreviewAction => 'К предпросмотру';
+
+  @override
+  String get importOptionalColumns => 'Дополнительные поля';
+
+  @override
+  String get importWeightEach => 'Вес за штуку';
+
+  @override
+  String importColumnSample(String values) {
+    return 'Из файла: $values';
+  }
+
+  @override
+  String get importColumnEmpty => 'В этом столбце нет данных';
+
+  @override
+  String importColumnWithExample(String label, String example) {
+    return '$label · например, $example';
+  }
+
+  @override
+  String get importDescriptionColumn => 'Описание';
+
+  @override
+  String get importLinkColumn => 'Ссылка';
+
+  @override
+  String get importPriceColumn => 'Цена';
+
+  @override
+  String importColumnUnit(String column) {
+    return 'Из столбца: $column';
+  }
+
+  @override
+  String importItemWeight(int quantity, String weight) {
+    return '$quantity × $weight';
+  }
 
   @override
   String get fieldUnit => 'Единица веса';
@@ -461,9 +501,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String columnN(int n) {
     return 'Колонка $n';
   }
-
-  @override
-  String get importExample => 'Пример';
 
   @override
   String get next => 'Дальше';
@@ -489,7 +526,35 @@ class AppLocalizationsRu extends AppLocalizations {
       few: '$count строки пропущены',
       one: '$count строка пропущена',
     );
-    return '$_temp0 — нет названия или веса';
+    return '$_temp0';
+  }
+
+  @override
+  String importSourceRow(int number) {
+    return 'Строка $number';
+  }
+
+  @override
+  String importUnnamedItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count вещей без названия',
+      few: '$count вещи без названия',
+      one: '$count вещь без названия',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get importUnnamedItem => 'Без названия';
+
+  @override
+  String get importMissingWeight => 'Вес не указан';
+
+  @override
+  String importInvalidWeight(String value) {
+    return 'Вес «$value» не распознан';
   }
 
   @override
@@ -515,7 +580,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String importButton(String items) {
-    return 'Импортировать ($items)';
+    return 'Импортировать $items';
   }
 
   @override
@@ -532,6 +597,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get importReadError =>
       'Не получилось прочитать файл. Подойдут .csv и .xlsx — старый .xls можно пересохранить в Excel как .xlsx.';
+
+  @override
+  String get importSaveError =>
+      'Не получилось добавить вещи. Попробуй ещё раз.';
 
   @override
   String get saveToPhone => 'Сохранить на телефон';
@@ -883,7 +952,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Её вещи останутся в Инвентаре, в «Неразобранном».';
 
   @override
-  String get askBeforeDeletingItems => 'Спрашивать перед удалением вещи';
+  String get askBeforeDeletingItems => 'Спрашивать перед удалением вещи';
 
   @override
   String get no => 'Нет';

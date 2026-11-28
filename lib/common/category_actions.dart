@@ -80,7 +80,7 @@ Future<void> deleteCategoryWithConfirmation(
     );
     return;
   }
-  if (await _confirm(context, title: l.deleteCategoryTitle(category.name), body: l.deleteCategoryBody)) {
+  if (await _confirm(context, title: l.deleteCategoryTitle(category.localizedName(l)), body: l.deleteCategoryBody)) {
     await db.deleteCategory(category.id);
   }
 }

@@ -36,7 +36,7 @@ class ConditionItemsScreen extends ConsumerWidget {
                 for (final item in items)
                   FilteredItemRow(
                     item: item,
-                    categoryName: item.categoryId == null ? l.noCategory : categoryById[item.categoryId]?.name,
+                    categoryName: item.categoryId == null ? l.noCategory : categoryById[item.categoryId]?.localizedName(l),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(builder: (_) => AddItemScreen(editing: item)),
                     ),

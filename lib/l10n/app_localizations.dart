@@ -566,6 +566,12 @@ abstract class AppLocalizations {
   /// **'worn'**
   String get wornTag;
 
+  /// No description provided for @wornBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'On body'**
+  String get wornBadge;
+
   /// No description provided for @wornColumn.
   ///
   /// In en, this message translates to:
@@ -809,20 +815,80 @@ abstract class AppLocalizations {
   /// No description provided for @importTitle.
   ///
   /// In en, this message translates to:
-  /// **'Import'**
+  /// **'Import into inventory'**
   String get importTitle;
 
   /// No description provided for @importMappingTitle.
   ///
   /// In en, this message translates to:
-  /// **'Which column is what?'**
+  /// **'File columns'**
   String get importMappingTitle;
 
-  /// No description provided for @importMappingHint.
+  /// No description provided for @importPreviewAction.
   ///
   /// In en, this message translates to:
-  /// **'We guessed what we could — check and fix it. Name and weight are required.'**
-  String get importMappingHint;
+  /// **'Preview import'**
+  String get importPreviewAction;
+
+  /// No description provided for @importOptionalColumns.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional fields'**
+  String get importOptionalColumns;
+
+  /// No description provided for @importWeightEach.
+  ///
+  /// In en, this message translates to:
+  /// **'Weight per item'**
+  String get importWeightEach;
+
+  /// No description provided for @importColumnSample.
+  ///
+  /// In en, this message translates to:
+  /// **'From the file: {values}'**
+  String importColumnSample(String values);
+
+  /// No description provided for @importColumnEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'This column is empty'**
+  String get importColumnEmpty;
+
+  /// No description provided for @importColumnWithExample.
+  ///
+  /// In en, this message translates to:
+  /// **'{label} · e.g. {example}'**
+  String importColumnWithExample(String label, String example);
+
+  /// No description provided for @importDescriptionColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get importDescriptionColumn;
+
+  /// No description provided for @importLinkColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'Link'**
+  String get importLinkColumn;
+
+  /// No description provided for @importPriceColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'Price'**
+  String get importPriceColumn;
+
+  /// No description provided for @importColumnUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'From column: {column}'**
+  String importColumnUnit(String column);
+
+  /// No description provided for @importItemWeight.
+  ///
+  /// In en, this message translates to:
+  /// **'{quantity} × {weight}'**
+  String importItemWeight(int quantity, String weight);
 
   /// No description provided for @fieldUnit.
   ///
@@ -854,12 +920,6 @@ abstract class AppLocalizations {
   /// **'Column {n}'**
   String columnN(int n);
 
-  /// No description provided for @importExample.
-  ///
-  /// In en, this message translates to:
-  /// **'Example'**
-  String get importExample;
-
   /// No description provided for @next.
   ///
   /// In en, this message translates to:
@@ -875,8 +935,38 @@ abstract class AppLocalizations {
   /// No description provided for @skippedRows.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 row skipped} other{{count} rows skipped}} — no name or weight'**
+  /// **'{count, plural, =1{1 row skipped} other{{count} rows skipped}}'**
   String skippedRows(int count);
+
+  /// No description provided for @importSourceRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Row {number}'**
+  String importSourceRow(int number);
+
+  /// No description provided for @importUnnamedItems.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 item without a name} other{{count} items without a name}}'**
+  String importUnnamedItems(int count);
+
+  /// No description provided for @importUnnamedItem.
+  ///
+  /// In en, this message translates to:
+  /// **'No name'**
+  String get importUnnamedItem;
+
+  /// No description provided for @importMissingWeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing weight'**
+  String get importMissingWeight;
+
+  /// No description provided for @importInvalidWeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read weight “{value}”'**
+  String importInvalidWeight(String value);
 
   /// No description provided for @duplicatesFound.
   ///
@@ -905,7 +995,7 @@ abstract class AppLocalizations {
   /// No description provided for @importButton.
   ///
   /// In en, this message translates to:
-  /// **'Import ({items})'**
+  /// **'Import {items}'**
   String importButton(String items);
 
   /// No description provided for @nothingToImport.
@@ -931,6 +1021,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t read the file. Use .csv or .xlsx — an old .xls can be saved as .xlsx in Excel.'**
   String get importReadError;
+
+  /// No description provided for @importSaveError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t add the items. Try again.'**
+  String get importSaveError;
 
   /// No description provided for @saveToPhone.
   ///
@@ -1559,7 +1655,7 @@ abstract class AppLocalizations {
   /// No description provided for @askBeforeDeletingItems.
   ///
   /// In en, this message translates to:
-  /// **'Ask before deleting an item'**
+  /// **'Ask before deleting an item'**
   String get askBeforeDeletingItems;
 
   /// No description provided for @no.

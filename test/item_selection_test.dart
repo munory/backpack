@@ -1,17 +1,23 @@
 import 'package:backpack/common/l10n.dart';
+import 'package:backpack/common/theme.dart';
 import 'package:backpack/data/database.dart';
 import 'package:backpack/data/providers.dart';
 import 'package:backpack/features/add_item/add_item_screen.dart';
+import 'package:backpack/features/dashboard/dashboard_screen.dart';
 import 'package:backpack/features/gear_list/gear_list_screen.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'helpers/real_fonts.dart';
+
 void main() {
   late AppDatabase db;
   late ProviderContainer container;
   late int kitchen;
+
+  setUpAll(loadRealFonts);
 
   setUp(() {
     db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -48,7 +54,7 @@ void main() {
   Future<List<String>> itemNames(WidgetTester tester) =>
       run(tester, () async => [for (final i in await db.select(db.items).get()) i.name]..sort());
 
-  Future<void> pumpScreen(WidgetTester tester, Widget screen) async {
+  Future<void> pumpScreen(WidgetTester tester, Widget screen, {ThemeData? theme}) async {
     // Phone-shaped: tall enough for the list and the selection panel.
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.5;
@@ -56,6 +62,7 @@ void main() {
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
+        theme: theme,
         locale: const Locale('ru'),
         supportedLocales: const [Locale('en'), Locale('ru')],
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -98,12 +105,29 @@ void main() {
   testWidgets('Инвентарь: deleting the selected items asks first', (tester) async {
     await seedKitchen(tester);
     await run(tester, () => db.updateConfirmItemDelete(false));
-    await pumpScreen(tester, const GearListScreen());
+    await pumpScreen(tester, const GearListScreen(), theme: buildAppTheme());
 
     await tester.longPress(find.text('Горелка'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Котелок'));
     await tester.pump();
+
+    tester.view.physicalSize = const Size(800, 1332.5); // 320 × 533 dp.
+    await tester.pumpAndSettle();
+    final buttonSizes = <Size>{};
+    for (final label in ['В поход', 'Переместить', 'Удалить']) {
+      final text = find.text(label);
+      final button = find.ancestor(of: text, matching: find.byType(TextButton));
+      final icon = find.descendant(of: button, matching: find.byType(Icon));
+      buttonSizes.add(tester.getSize(button));
+      expect(tester.getBottomLeft(icon).dy, lessThan(tester.getTopLeft(text).dy));
+      final style = DefaultTextStyle.of(tester.element(text)).style;
+      expect(style.fontSize, 12);
+      expect(style.color, AppColors.textPrimary);
+    }
+    expect(buttonSizes, hasLength(1));
+    expect(buttonSizes.single.height, greaterThanOrEqualTo(48));
+
     await tester.tap(find.text('Удалить'));
     await tester.pumpAndSettle();
     expect(find.text('Удалить 2 вещи?'), findsOneWidget, reason: 'even with item questions off');
@@ -127,6 +151,39 @@ void main() {
 
     final rows = await run(tester, () => db.select(db.tripItems).get());
     expect(rows, hasLength(2));
+  });
+
+  testWidgets('Главная: the selection action fits on one line and wraps with large text', (tester) async {
+    await seedKitchen(tester);
+    await run(tester, () async {
+      final trip = await db.createTrip(name: 'Карелия');
+      await db.setActiveTrip(trip);
+      await db.setItemsPacked([for (final item in await db.select(db.items).get()) item.id], true);
+    });
+    await pumpScreen(tester, const DashboardScreen(), theme: buildAppTheme());
+    tester.view.physicalSize = const Size(960, 2060); // 384 × 824 dp.
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('Горелка'));
+    await tester.pumpAndSettle();
+    final count = find.text('Выбрано: 1');
+    final action = find.text('Убрать из похода');
+    final close = find.byTooltip('Отмена');
+    expect(tester.getCenter(action).dy, closeTo(tester.getCenter(count).dy, 1));
+    expect(tester.getCenter(close).dx, greaterThan(tester.getCenter(action).dx));
+
+    tester.view.physicalSize = const Size(800, 2060); // 320 dp wide.
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(action).dy, greaterThanOrEqualTo(tester.getBottomLeft(count).dy));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(action);
+    await settle(tester);
+    expect(count, findsNothing);
+    expect(await itemNames(tester), contains('Горелка'));
+    expect(await run(tester, () => db.select(db.tripItems).get()), hasLength(2));
   });
 
   testWidgets('Инвентарь: the selected items move to the chosen category', (tester) async {

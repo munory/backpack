@@ -238,7 +238,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           const SizedBox(height: 20),
           for (final entry in rootTotals)
             CategoryCard(
-              title: entry.title ?? l.uncategorized,
+              title: entry.category?.localizedName(l) ?? l.uncategorized,
               packType: entry.packType,
               category: entry.category,
               weightGrams: entry.weightGrams,
@@ -451,6 +451,7 @@ class _PackingButton extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 10),
               Text(
                 context.l10n.nOfM(packed, total),
                 style: TextStyle(

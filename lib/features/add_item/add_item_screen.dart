@@ -241,7 +241,7 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
               ),
             ),
             if (twin != null)
-              FieldNote(twinCategory == null ? l.itemNameExists : l.itemNameExistsIn(twinCategory.name)),
+              FieldNote(twinCategory == null ? l.itemNameExists : l.itemNameExistsIn(twinCategory.localizedName(l))),
             const SizedBox(height: 20),
             FieldLabel(l.weight),
             SizedBox(
@@ -334,7 +334,7 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
               options: [
                 SelectOption(null, l.noCategory),
                 for (final f in flat)
-                  SelectOption(f.category.id, f.category.name, depth: f.depth + 1),
+                  SelectOption(f.category.id, f.category.localizedName(l), depth: f.depth + 1),
               ],
             ),
             const SizedBox(height: 8),

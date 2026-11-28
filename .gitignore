@@ -44,7 +44,7 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Claude Code local settings (personal permission overrides, not shared)
+# Local tool settings (personal permission overrides)
 .claude/
 
 # Screens rendered by test/layout_test.dart for a look

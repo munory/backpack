@@ -187,7 +187,7 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
           else
             for (final entry in rootTotals)
               CategoryCard(
-                title: entry.title ?? l.uncategorized,
+                title: entry.category?.localizedName(l) ?? l.uncategorized,
                 packType: entry.packType,
                 category: entry.category,
                 weightGrams: entry.weightGrams,
@@ -240,7 +240,6 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
                 SelectionAction(
                   label: l.delete,
                   icon: Icons.delete_outline,
-                  dangerous: true,
                   onTap: _deleteSelected,
                 ),
               ],
@@ -329,7 +328,7 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
           item: item,
           categoryName: item.categoryId == null
               ? context.l10n.noCategory
-              : categoryById[item.categoryId]?.name,
+              : categoryById[item.categoryId]?.localizedName(context.l10n),
           selecting: _selected.isNotEmpty,
           selected: _selected.contains(item.id),
           onLongPress: () {
@@ -366,7 +365,7 @@ Future<({int? id})?> _pickCategory(BuildContext context, List<Category> categori
             for (final entry in flattenCategories(categories))
               ListTile(
                 contentPadding: EdgeInsets.only(left: 20.0 + entry.depth * 16, right: 20),
-                title: Text(entry.category.name),
+                title: Text(entry.category.localizedName(l)),
                 onTap: () => Navigator.pop(context, (id: entry.category.id)),
               ),
             ListTile(

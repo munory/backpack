@@ -7,6 +7,7 @@ import 'package:backpack/features/data_transfer/gear_import.dart';
 import 'package:backpack/features/data_transfer/gear_xlsx.dart';
 import 'package:backpack/l10n/app_localizations.dart';
 import 'package:drift/native.dart';
+import 'package:excel/excel.dart' as xl;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -22,22 +23,23 @@ void main() {
     test('quotes, doubled quotes, line breaks inside quotes, BOM and CRLF', () {
       final table = parseCsv('﻿Name,Note\r\n"Tent, 2p","say ""hi""\nthere"\r\nStove,x\r\n');
       expect(table.headers, ['Name', 'Note']);
-      expect(table.rows, [
+      expect(table.rows.map((r) => r.cells), [
         ['Tent, 2p', 'say "hi"\nthere'],
         ['Stove', 'x'],
       ]);
+      expect(table.rows.map((r) => r.lineNumber), [2, 4]);
     });
 
     test('picks up the semicolon Excel with Russian settings saves with', () {
       final table = parseCsv('Название;Вес, кг\nПалатка;1,5\n');
       expect(table.headers, ['Название', 'Вес, кг']);
-      expect(table.rows.single, ['Палатка', '1,5']);
+      expect(table.rows.single.cells, ['Палатка', '1,5']);
     });
 
     test('blank lines are ignored', () {
-      expect(parseCsv('a,b\n\n1,2\n,\n').rows, [
-        ['1', '2'],
-      ]);
+      final row = parseCsv('a,b\n\n1,2\n,\n').rows.single;
+      expect(row.cells, ['1', '2']);
+      expect(row.lineNumber, 3);
     });
   });
 
@@ -80,9 +82,31 @@ void main() {
   });
 
   test('rows without a name or a usable weight are skipped and counted', () {
-    final result = importText('Item,Weight,Unit\nTent,1200,g\n,300,g\nStove,?,g\n');
-    expect(result.items.single.name, 'Tent');
-    expect(result.skipped, 2);
+    final result = importText('Item,Weight,Unit\nTent,1200,g\n\n,0,gram\nStove,?,g\nPads,,g\nStrap,0,g\n');
+    expect(result.items.map((i) => (i.name, i.weightGrams)), [('Tent', 1200), ('Strap', 0)]);
+    expect(result.skipped, 3);
+    expect(result.skippedRows.map((r) => (r.lineNumber, r.name, r.weight)), [
+      (4, '', '0'),
+      (5, 'Stove', '?'),
+      (6, 'Pads', ''),
+    ]);
+    expect(result.skippedRows.map((r) => r.issues), [
+      [ImportRowIssue.missingName],
+      [ImportRowIssue.invalidWeight],
+      [ImportRowIssue.missingWeight],
+    ]);
+  });
+
+  test('Excel keeps the sheet row number for a missing weight after a blank row', () {
+    final book = xl.Excel.createExcel();
+    final sheet = book[book.getDefaultSheet()!];
+    sheet.cell(xl.CellIndex.indexByString('A2')).value = xl.TextCellValue('Вещь');
+    sheet.cell(xl.CellIndex.indexByString('B2')).value = xl.TextCellValue('Вес');
+    sheet.cell(xl.CellIndex.indexByString('A4')).value = xl.TextCellValue('Котелок');
+    final table = readImportTable(book.encode()!, 'gear.xlsx');
+    final result = parseRows(table, guessMapping(table.headers, defaultUnit: MassUnit.g));
+    expect(result.skippedRows.single.lineNumber, 4);
+    expect(result.skippedRows.single.issues, [ImportRowIssue.missingWeight]);
   });
 
   group('our own exports come back unchanged', () {
@@ -163,7 +187,8 @@ void main() {
   });
 
   test('a duplicate is the same name in the same category, ignoring case', () {
-    const kitchen = Category(uuid: '', updatedAt: 0, id: 1, name: 'Кухня', packType: PackType.gear);
+    const kitchen = Category(uuid: '', updatedAt: 0, id: 1, name: 'Кухня', packType: PackType.gear,
+        starterKey: StarterCategory.kitchen);
     const existing = [
       Item(uuid: '', updatedAt: 0, worn: false, id: 1, name: 'Горелка', weightGrams: 80, categoryId: 1,
           condition: ItemCondition.newItem, quantity: 1),
@@ -173,11 +198,12 @@ void main() {
         ImportedItem(name: 'горелка', weightGrams: 80, categoryName: 'КУХНЯ'),
         ImportedItem(name: 'Горелка', weightGrams: 80, categoryName: 'Запас'),
         ImportedItem(name: 'Котелок', weightGrams: 120, categoryName: 'Кухня'),
+        ImportedItem(name: 'Горелка', weightGrams: 80, categoryName: 'Kitchen'),
       ],
       existing: existing,
       categories: const [kitchen],
     );
-    expect(dupes, {0});
+    expect(dupes, {0, 3});
   });
 
   test('importing creates missing categories under their parents and reuses existing ones',
@@ -186,12 +212,13 @@ void main() {
     addTearDown(db.close);
     final added = await importItems(db, const [
       ImportedItem(name: 'Горелка', weightGrams: 80, categoryName: 'кухня'),
+      ImportedItem(name: 'Котелок', weightGrams: 120, categoryName: 'Kitchen'),
       ImportedItem(name: 'Пластырь', weightGrams: 10, categoryName: 'Аптечка'),
       ImportedItem(name: 'Коврик', weightGrams: 340, categoryName: 'Коврики',
           parentCategoryName: 'Спальная система'),
       ImportedItem(name: 'Батончик', weightGrams: 50, packType: PackType.food, quantity: 4),
     ]);
-    expect(added, 4);
+    expect(added, 5);
 
     final categories = await db.select(db.categories).get();
     Category named(String n) => categories.singleWhere((c) => c.name == n);
@@ -202,6 +229,7 @@ void main() {
 
     final items = {for (final i in await db.select(db.items).get()) i.name: i};
     expect(items['Горелка']!.categoryId, named('Кухня').id);
+    expect(items['Котелок']!.categoryId, named('Кухня').id);
     expect(items['Батончик']!.categoryId, isNull);
     expect(items['Батончик']!.packType, PackType.food);
     expect(items['Батончик']!.quantity, 4);

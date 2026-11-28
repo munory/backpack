@@ -79,7 +79,7 @@ class PackingScreen extends ConsumerWidget {
           const SizedBox(height: 20),
           for (final group in groups) ...[
             _Section(
-              title: group.title ?? l.uncategorized,
+              title: group.category?.localizedName(l) ?? l.uncategorized,
               items: [
                 // Subcategories too: they're in the "N of M" count above, and
                 // the list could never be finished without them.

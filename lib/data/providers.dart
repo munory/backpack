@@ -152,9 +152,8 @@ Map<PackType, int> _weightByPackType(List<Item> items, List<Category> categories
 
 /// One card's worth of items — either a real category, or the single
 /// catch-all "Неразобранное" bucket for every uncategorized item (when
-/// [category] is null; [packType] is meaningless in that case). [title] is
-/// null for that bucket too — its name comes from the current language.
-typedef CategoryGroup = ({Category? category, String? title, PackType packType, int weightGrams});
+/// [category] is null; [packType] is meaningless in that case).
+typedef CategoryGroup = ({Category? category, PackType packType, int weightGrams});
 
 List<CategoryGroup> _rootCategoryTotals(List<Category> categories, List<Item> items) {
   final childrenOf = <int?, List<Category>>{};
@@ -176,7 +175,7 @@ List<CategoryGroup> _rootCategoryTotals(List<Category> categories, List<Item> it
   final roots = childrenOf[null] ?? const <Category>[];
   final List<CategoryGroup> groups = [
     for (final root in roots)
-      (category: root, title: root.name, packType: root.packType, weightGrams: weightForSubtree(root.id)),
+      (category: root, packType: root.packType, weightGrams: weightForSubtree(root.id)),
   ];
 
   // Items without a category all fall into one catch-all card instead of a
@@ -191,7 +190,6 @@ List<CategoryGroup> _rootCategoryTotals(List<Category> categories, List<Item> it
   if (uncategorizedTotal > 0) {
     groups.add((
       category: null,
-      title: null,
       packType: PackType.gear,
       weightGrams: uncategorizedTotal,
     ));

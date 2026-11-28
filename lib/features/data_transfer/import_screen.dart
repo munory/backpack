@@ -2,9 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../common/insets.dart';
 import '../../common/input_decoration.dart';
-import '../../common/item_name.dart';
 import '../../common/l10n.dart';
 import '../../common/navigation.dart';
 import '../../common/primary_button.dart';
@@ -12,6 +10,7 @@ import '../../common/theme.dart';
 import '../../common/weight_format.dart';
 import '../../data/database.dart';
 import '../../data/providers.dart';
+import 'gear_csv.dart';
 import 'gear_import.dart';
 
 /// "Импорт из файла": pick a .csv/.xlsx, read it, and open [ImportScreen] —
@@ -77,11 +76,24 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
   bool _skipDuplicates = true;
   bool _importing = false;
 
+  late final bool _isLighterPack = widget.table.headers.length >= lighterPackColumns.length &&
+      lighterPackColumns.indexed.every(
+        (column) => widget.table.headers[column.$1].trim().toLowerCase() == column.$2.toLowerCase(),
+      );
+
   Future<void> _import(List<ImportedItem> items) async {
     final l = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _importing = true);
-    final added = await importItems(ref.read(databaseProvider), items);
+    final int added;
+    try {
+      added = await importItems(ref.read(databaseProvider), items);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _importing = false);
+      messenger.showSnackBar(SnackBar(content: Text(l.importSaveError)));
+      return;
+    }
     if (!mounted) return;
     Navigator.of(context).pop();
     ref.read(currentTabProvider.notifier).state = 1;
@@ -92,7 +104,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(l.importTitle)),
+      appBar: AppBar(title: Text(_preview ? l.importTitle : l.importMappingTitle)),
       body: _preview ? _buildPreview(context) : _buildMapping(context),
     );
   }
@@ -101,73 +113,173 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
   Widget _buildMapping(BuildContext context) {
     final l = context.l10n;
-    final headers = widget.table.headers;
-    final columnOptions = <SelectOption<int?>>[
-      SelectOption(null, l.columnNone),
-      for (var i = 0; i < headers.length; i++)
-        SelectOption(i, headers[i].trim().isEmpty ? l.columnN(i + 1) : headers[i].trim()),
+    final lighterPackLabels = {
+      'item name': l.itemName,
+      'category': l.category,
+      'desc': l.importDescriptionColumn,
+      'qty': l.quantity,
+      'weight': l.importWeightEach,
+      'unit': l.fieldUnit,
+      'url': l.importLinkColumn,
+      'price': l.importPriceColumn,
+      'worn': l.wornLabel,
+      'consumable': l.fieldConsumable,
+    };
+    SelectOption<int> columnOption(int index, String header) {
+      final label = _isLighterPack ? lighterPackLabels[header.toLowerCase()] : null;
+      if (label == null) return SelectOption(index, header.isEmpty ? l.columnN(index + 1) : header);
+      final sample = _columnValues(index).firstOrNull;
+      return SelectOption(
+        index,
+        label,
+        menuLabel: sample == null ? null : l.importColumnWithExample(label, sample),
+        menuSubtitle: header,
+      );
+    }
+
+    final columns = [
+      for (final (index, header) in widget.table.headers.indexed)
+        columnOption(index, header.trim()),
     ];
-    final labels = {
-      ImportField.name: '${l.name} *',
-      ImportField.weight: '${l.weight} *',
-      ImportField.unit: l.fieldUnit,
-      ImportField.quantity: l.quantity,
+    String columnNote(int index) {
+      final sample = _columnSample(index);
+      final header = columns[index].menuSubtitle;
+      return header == null ? sample : '$header · $sample';
+    }
+
+    final optionalLabels = {
       ImportField.category: l.category,
+      ImportField.quantity: l.quantity,
       ImportField.parentCategory: l.parentCategory,
       ImportField.condition: l.condition,
       ImportField.section: l.section,
       ImportField.consumable: l.fieldConsumable,
       ImportField.worn: l.wornLabel,
     };
-    final sample = _mapping.isComplete
-        ? parseRows(widget.table, _mapping).items.take(3).toList()
-        : const <ImportedItem>[];
+    Widget columnField(ImportField field, String label) {
+      final selected = _mapping.columns[field];
+      return _MappingField(
+        label: label,
+        sample: selected == null ? null : columnNote(selected),
+        child: AppSelectField<int>(
+          value: selected ?? -1,
+          options: [SelectOption(-1, l.columnNone), ...columns],
+          onChanged: (index) => setState(() {
+            if (index < 0) {
+              _mapping.columns.remove(field);
+            } else {
+              _mapping.columns[field] = index;
+              if (field == ImportField.weight) {
+                _mapping.defaultUnit = importHeaderUnit(widget.table.headers[index]) ??
+                    (weightUnitOf(context) == WeightUnit.metric ? MassUnit.g : MassUnit.oz);
+              }
+            }
+          }),
+        ),
+      );
+    }
 
-    return ListView(
-      padding: clearOfSystemBar(context, const EdgeInsets.all(20)),
+    final unitColumn = _mapping.columns[ImportField.unit];
+    final nameColumn = _mapping.columns[ImportField.name];
+    final weightColumn = _mapping.columns[ImportField.weight];
+    return _ImportStep(
+      label: l.importPreviewAction,
+      onPressed: _mapping.isComplete ? () => setState(() => _preview = true) : null,
       children: [
-        Text(l.importMappingTitle, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 4),
         Text(widget.fileName, style: _mutedStyle),
-        const SizedBox(height: 8),
-        Text(l.importMappingHint, style: _mutedStyle.copyWith(height: 1.4)),
-        const SizedBox(height: 20),
-        for (final MapEntry(key: field, value: label) in labels.entries) ...[
-          FieldLabel(label),
-          AppSelectField<int?>(
-            value: _mapping.columns[field],
-            options: columnOptions,
-            onChanged: (v) => setState(() {
-              if (v == null) {
-                _mapping.columns.remove(field);
-              } else {
-                _mapping.columns[field] = v;
+        const SizedBox(height: 16),
+        columnField(ImportField.name, '${l.itemName} *'),
+        columnField(ImportField.weight, '${l.importWeightEach} *'),
+        _MappingField(
+          label: l.fieldUnit,
+          sample: unitColumn == null ? l.defaultUnit : columnNote(unitColumn),
+          child: AppSelectField<Object>(
+            value: unitColumn ?? _mapping.defaultUnit,
+            options: [
+              for (final column in columns)
+                if (column.value == unitColumn || (column.value != nameColumn && column.value != weightColumn))
+                  SelectOption(
+                    column.value,
+                    l.importColumnUnit(column.label),
+                    menuLabel: column.menuLabel,
+                    menuSubtitle: column.menuSubtitle,
+                  ),
+              for (final unit in MassUnit.values) SelectOption(unit, unit.label(l)),
+            ],
+            onChanged: (value) => setState(() {
+              switch (value) {
+                case int():
+                  _mapping.columns[ImportField.unit] = value;
+                case MassUnit():
+                  _mapping.columns.remove(ImportField.unit);
+                  _mapping.defaultUnit = value;
               }
             }),
           ),
-          const SizedBox(height: 14),
-          // Right after the weight: the unit to assume when the file
-          // doesn't say — only asked when there's no unit column.
-          if (field == ImportField.unit && !_mapping.columns.containsKey(ImportField.unit)) ...[
-            FieldLabel(l.defaultUnit),
-            AppSelectField<MassUnit>(
-              value: _mapping.defaultUnit,
-              options: [for (final u in MassUnit.values) SelectOption(u, u.label(l))],
-              onChanged: (v) => setState(() => _mapping.defaultUnit = v),
-            ),
-            const SizedBox(height: 14),
-          ],
-        ],
-        if (sample.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          FieldLabel(l.importExample),
-          for (final item in sample) _ItemLine(item: item),
-        ],
-        const SizedBox(height: 24),
-        PrimaryButton(
-          label: l.next,
-          onPressed: _mapping.isComplete ? () => setState(() => _preview = true) : null,
         ),
+        ExpansionTile(
+          title: Text(l.importOptionalColumns),
+          tilePadding: EdgeInsets.zero,
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final MapEntry(:key, :value) in optionalLabels.entries) columnField(key, value),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Iterable<String> _columnValues(int column) sync* {
+    final sample = <String>{};
+    for (final row in widget.table.rows) {
+      final value = row.cells[column].trim().replaceAll(RegExp(r'\s+'), ' ');
+      if (value.isNotEmpty && sample.add(value)) yield value;
+    }
+  }
+
+  String _columnSample(int column) {
+    final l = context.l10n;
+    final sample = _columnValues(column).take(3).join(' · ');
+    return sample.isEmpty ? l.importColumnEmpty : l.importColumnSample(sample);
+  }
+
+  Widget _skippedRows(ImportResult result) {
+    final l = context.l10n;
+    final allMissingName = result.skippedRows.every(
+      (row) => row.issues.length == 1 && row.issues.single == ImportRowIssue.missingName,
+    );
+    return ExpansionTile(
+      title: Text(
+        allMissingName ? l.importUnnamedItems(result.skipped) : l.skippedRows(result.skipped),
+        style: TextStyle(color: AppColors.warning),
+      ),
+      tilePadding: EdgeInsets.zero,
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final row in result.skippedRows)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text([
+                  row.name.isEmpty ? l.importUnnamedItem : row.name,
+                  if (row.weightGrams case final grams?) formatWeight(context, grams),
+                ].join(' · ')),
+                Text(
+                  [
+                    l.importSourceRow(row.lineNumber),
+                    for (final issue in row.issues)
+                      if (issue != ImportRowIssue.missingName)
+                        issue == ImportRowIssue.missingWeight
+                            ? l.importMissingWeight
+                            : l.importInvalidWeight(row.weight),
+                  ].join(' · '),
+                  style: _mutedStyle,
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -188,60 +300,43 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
         if (!_skipDuplicates || !duplicates.contains(i)) result.items[i],
     ];
     final newCategories = countNewCategories(toImport, categories);
+    final groups = <(String?, String?), List<Widget>>{};
+    for (final (index, item) in result.items.indexed) {
+      groups.putIfAbsent((item.parentCategoryName, item.categoryName), () => []).add(
+            _ItemLine(item: item, note: _skipDuplicates && duplicates.contains(index) ? l.alreadyHave : null),
+          );
+    }
 
-    return Column(
+    return _ImportStep(
+      label: toImport.isEmpty ? l.nothingToImport : l.importButton(l.itemCount(toImport.length)),
+      onPressed: toImport.isEmpty || _importing ? null : () => _import(toImport),
       children: [
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-            children: [
-              Text(widget.fileName, style: _mutedStyle),
-              const SizedBox(height: 4),
-              Text(
-                [l.itemCount(result.items.length), if (newCategories > 0) l.newCategoryCount(newCategories)]
-                    .join(' · '),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-              ),
-              if (result.skipped > 0) ...[
-                const SizedBox(height: 4),
-                Text(l.skippedRows(result.skipped), style: TextStyle(color: AppColors.warning)),
-              ],
-              if (duplicates.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                FieldLabel(l.duplicatesFound(duplicates.length)),
-                AppSelectField<bool>(
-                  value: _skipDuplicates,
-                  options: [SelectOption(true, l.duplicatesSkip), SelectOption(false, l.duplicatesAdd)],
-                  onChanged: (v) => setState(() => _skipDuplicates = v),
-                ),
-              ],
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => setState(() => _preview = false),
-                  icon: const Icon(Icons.tune, size: 18),
-                  label: Text(l.adjustColumns),
-                ),
-              ),
-              const SizedBox(height: 4),
-              for (var i = 0; i < result.items.length; i++)
-                _ItemLine(
-                  item: result.items[i],
-                  note: _skipDuplicates && duplicates.contains(i) ? l.alreadyHave : null,
-                ),
-            ],
+        Text(widget.fileName, style: _mutedStyle),
+        const SizedBox(height: 4),
+        Text(
+          [l.itemCount(toImport.length), if (newCategories > 0) l.newCategoryCount(newCategories)].join(' · '),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+        ),
+        if (result.skipped > 0) _skippedRows(result),
+        if (duplicates.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          FieldLabel(l.duplicatesFound(duplicates.length)),
+          AppSelectField<bool>(
+            value: _skipDuplicates,
+            options: [SelectOption(true, l.duplicatesSkip), SelectOption(false, l.duplicatesAdd)],
+            onChanged: (v) => setState(() => _skipDuplicates = v),
+          ),
+        ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _preview = false),
+            icon: const Icon(Icons.tune, size: 18),
+            label: Text(l.adjustColumns),
           ),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-            child: PrimaryButton(
-              label: toImport.isEmpty ? l.nothingToImport : l.importButton(l.itemCount(toImport.length)),
-              onPressed: toImport.isEmpty || _importing ? null : () => _import(toImport),
-            ),
-          ),
-        ),
+        for (final MapEntry(key: (parent, category), :value) in groups.entries)
+          _PreviewGroup(title: category == null ? l.uncategorized : [?parent, category].join(' / '), items: value),
       ],
     );
   }
@@ -250,8 +345,84 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       TextStyle(fontSize: 13, color: AppColors.textSecondary.withValues(alpha: 0.75));
 }
 
-/// One incoming item: name (with quantity), category, weight. [note] dims
-/// it with a reason — e.g. a duplicate that will be skipped.
+class _ImportStep extends StatelessWidget {
+  const _ImportStep({required this.children, required this.label, required this.onPressed});
+
+  final List<Widget> children;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 12), children: children)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+              child: PrimaryButton(label: label, onPressed: onPressed),
+            ),
+          ],
+        ),
+      );
+}
+
+class _MappingField extends StatelessWidget {
+  const _MappingField({required this.label, required this.sample, required this.child});
+
+  final String label;
+  final String? sample;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FieldLabel(label),
+            child,
+            if (sample != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                sample!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
+            ],
+          ],
+        ),
+      );
+}
+
+class _PreviewGroup extends StatelessWidget {
+  const _PreviewGroup({required this.title, required this.items});
+
+  final String title;
+  final List<Widget> items;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: AppColors.cardShadow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            ...items,
+          ],
+        ),
+      );
+}
+
+/// Dims items that are already in the inventory when duplicates are skipped.
 class _ItemLine extends StatelessWidget {
   const _ItemLine({required this.item, this.note});
 
@@ -260,41 +431,24 @@ class _ItemLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final category = [?item.parentCategoryName, ?item.categoryName].join(' / ');
+    final l = context.l10n;
     final details = [
-      if (category.isNotEmpty) category,
-      if (item.worn) context.l10n.wornTag,
+      if (item.worn) l.wornTag,
       ?note,
     ].join(' · ');
-    // Shown through the same name widget as everywhere else, so the
-    // quantity reads "(4 шт.)" here too.
-    final asItem = Item(
-      id: 0,
-      uuid: '',
-      updatedAt: 0,
-      name: item.name,
-      weightGrams: item.weightGrams,
-      condition: item.condition,
-      quantity: item.quantity,
-      worn: item.worn,
-    );
+    final each = formatWeight(context, item.weightGrams);
     return Opacity(
       opacity: note == null ? 1 : 0.45,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppColors.card,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: AppColors.cardShadow,
-        ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(
           children: [
             Expanded(
+              flex: 2,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  itemNameText(asItem, style: const TextStyle(fontWeight: FontWeight.w500)),
+                  Text(item.name, style: const TextStyle(fontWeight: FontWeight.w500)),
                   if (details.isNotEmpty)
                     Text(
                       details,
@@ -309,7 +463,9 @@ class _ItemLine extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Text(formatWeight(context, item.weightGrams * item.quantity)),
+            Expanded(
+              child: Text(item.quantity == 1 ? each : l.importItemWeight(item.quantity, each), textAlign: TextAlign.end),
+            ),
           ],
         ),
       ),

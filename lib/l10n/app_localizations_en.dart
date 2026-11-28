@@ -282,6 +282,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wornTag => 'worn';
 
   @override
+  String get wornBadge => 'On body';
+
+  @override
   String get wornColumn => 'Worn';
 
   @override
@@ -431,14 +434,51 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportLighterPack => 'Export for LighterPack (CSV)';
 
   @override
-  String get importTitle => 'Import';
+  String get importTitle => 'Import into inventory';
 
   @override
-  String get importMappingTitle => 'Which column is what?';
+  String get importMappingTitle => 'File columns';
 
   @override
-  String get importMappingHint =>
-      'We guessed what we could — check and fix it. Name and weight are required.';
+  String get importPreviewAction => 'Preview import';
+
+  @override
+  String get importOptionalColumns => 'Optional fields';
+
+  @override
+  String get importWeightEach => 'Weight per item';
+
+  @override
+  String importColumnSample(String values) {
+    return 'From the file: $values';
+  }
+
+  @override
+  String get importColumnEmpty => 'This column is empty';
+
+  @override
+  String importColumnWithExample(String label, String example) {
+    return '$label · e.g. $example';
+  }
+
+  @override
+  String get importDescriptionColumn => 'Description';
+
+  @override
+  String get importLinkColumn => 'Link';
+
+  @override
+  String get importPriceColumn => 'Price';
+
+  @override
+  String importColumnUnit(String column) {
+    return 'From column: $column';
+  }
+
+  @override
+  String importItemWeight(int quantity, String weight) {
+    return '$quantity × $weight';
+  }
 
   @override
   String get fieldUnit => 'Weight unit';
@@ -456,9 +496,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String columnN(int n) {
     return 'Column $n';
   }
-
-  @override
-  String get importExample => 'Example';
 
   @override
   String get next => 'Next';
@@ -482,7 +519,34 @@ class AppLocalizationsEn extends AppLocalizations {
       other: '$count rows skipped',
       one: '1 row skipped',
     );
-    return '$_temp0 — no name or weight';
+    return '$_temp0';
+  }
+
+  @override
+  String importSourceRow(int number) {
+    return 'Row $number';
+  }
+
+  @override
+  String importUnnamedItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items without a name',
+      one: '1 item without a name',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get importUnnamedItem => 'No name';
+
+  @override
+  String get importMissingWeight => 'Missing weight';
+
+  @override
+  String importInvalidWeight(String value) {
+    return 'Couldn\'t read weight “$value”';
   }
 
   @override
@@ -507,7 +571,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String importButton(String items) {
-    return 'Import ($items)';
+    return 'Import $items';
   }
 
   @override
@@ -524,6 +588,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get importReadError =>
       'Couldn\'t read the file. Use .csv or .xlsx — an old .xls can be saved as .xlsx in Excel.';
+
+  @override
+  String get importSaveError => 'Couldn\'t add the items. Try again.';
 
   @override
   String get saveToPhone => 'Save to phone';
@@ -878,7 +945,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Its gear stays in your inventory, under Unsorted.';
 
   @override
-  String get askBeforeDeletingItems => 'Ask before deleting an item';
+  String get askBeforeDeletingItems => 'Ask before deleting an item';
 
   @override
   String get no => 'No';

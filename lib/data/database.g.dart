@@ -53,6 +53,15 @@ class $CategoriesTable extends Categories
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  @override
+  late final GeneratedColumnWithTypeConverter<StarterCategory?, String>
+  starterKey = GeneratedColumn<String>(
+    'starter_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  ).withConverter<StarterCategory?>($CategoriesTable.$converterstarterKeyn);
   static const VerificationMeta _parentIdMeta = const VerificationMeta(
     'parentId',
   );
@@ -100,6 +109,7 @@ class $CategoriesTable extends Categories
     updatedAt,
     id,
     name,
+    starterKey,
     parentId,
     packType,
     icon,
@@ -183,6 +193,12 @@ class $CategoriesTable extends Categories
         DriftSqlType.string,
         data['${effectivePrefix}name'],
       )!,
+      starterKey: $CategoriesTable.$converterstarterKeyn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}starter_key'],
+        ),
+      ),
       parentId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}parent_id'],
@@ -209,6 +225,12 @@ class $CategoriesTable extends Categories
     return $CategoriesTable(attachedDatabase, alias);
   }
 
+  static JsonTypeConverter2<StarterCategory, String, String>
+  $converterstarterKey = const EnumNameConverter<StarterCategory>(
+    StarterCategory.values,
+  );
+  static JsonTypeConverter2<StarterCategory?, String?, String?>
+  $converterstarterKeyn = JsonTypeConverter2.asNullable($converterstarterKey);
   static JsonTypeConverter2<PackType, int, int> $converterpackType =
       const EnumIndexConverter<PackType>(PackType.values);
 }
@@ -218,6 +240,7 @@ class Category extends DataClass implements Insertable<Category> {
   final int updatedAt;
   final int id;
   final String name;
+  final StarterCategory? starterKey;
   final int? parentId;
 
   /// Denormalized on every row (inherited from the root category at creation
@@ -235,6 +258,7 @@ class Category extends DataClass implements Insertable<Category> {
     required this.updatedAt,
     required this.id,
     required this.name,
+    this.starterKey,
     this.parentId,
     required this.packType,
     this.icon,
@@ -247,6 +271,11 @@ class Category extends DataClass implements Insertable<Category> {
     map['updated_at'] = Variable<int>(updatedAt);
     map['id'] = Variable<int>(id);
     map['name'] = Variable<String>(name);
+    if (!nullToAbsent || starterKey != null) {
+      map['starter_key'] = Variable<String>(
+        $CategoriesTable.$converterstarterKeyn.toSql(starterKey),
+      );
+    }
     if (!nullToAbsent || parentId != null) {
       map['parent_id'] = Variable<int>(parentId);
     }
@@ -270,6 +299,9 @@ class Category extends DataClass implements Insertable<Category> {
       updatedAt: Value(updatedAt),
       id: Value(id),
       name: Value(name),
+      starterKey: starterKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(starterKey),
       parentId: parentId == null && nullToAbsent
           ? const Value.absent()
           : Value(parentId),
@@ -291,6 +323,9 @@ class Category extends DataClass implements Insertable<Category> {
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
       id: serializer.fromJson<int>(json['id']),
       name: serializer.fromJson<String>(json['name']),
+      starterKey: $CategoriesTable.$converterstarterKeyn.fromJson(
+        serializer.fromJson<String?>(json['starterKey']),
+      ),
       parentId: serializer.fromJson<int?>(json['parentId']),
       packType: $CategoriesTable.$converterpackType.fromJson(
         serializer.fromJson<int>(json['packType']),
@@ -307,6 +342,9 @@ class Category extends DataClass implements Insertable<Category> {
       'updatedAt': serializer.toJson<int>(updatedAt),
       'id': serializer.toJson<int>(id),
       'name': serializer.toJson<String>(name),
+      'starterKey': serializer.toJson<String?>(
+        $CategoriesTable.$converterstarterKeyn.toJson(starterKey),
+      ),
       'parentId': serializer.toJson<int?>(parentId),
       'packType': serializer.toJson<int>(
         $CategoriesTable.$converterpackType.toJson(packType),
@@ -321,6 +359,7 @@ class Category extends DataClass implements Insertable<Category> {
     int? updatedAt,
     int? id,
     String? name,
+    Value<StarterCategory?> starterKey = const Value.absent(),
     Value<int?> parentId = const Value.absent(),
     PackType? packType,
     Value<String?> icon = const Value.absent(),
@@ -330,6 +369,7 @@ class Category extends DataClass implements Insertable<Category> {
     updatedAt: updatedAt ?? this.updatedAt,
     id: id ?? this.id,
     name: name ?? this.name,
+    starterKey: starterKey.present ? starterKey.value : this.starterKey,
     parentId: parentId.present ? parentId.value : this.parentId,
     packType: packType ?? this.packType,
     icon: icon.present ? icon.value : this.icon,
@@ -341,6 +381,9 @@ class Category extends DataClass implements Insertable<Category> {
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       id: data.id.present ? data.id.value : this.id,
       name: data.name.present ? data.name.value : this.name,
+      starterKey: data.starterKey.present
+          ? data.starterKey.value
+          : this.starterKey,
       parentId: data.parentId.present ? data.parentId.value : this.parentId,
       packType: data.packType.present ? data.packType.value : this.packType,
       icon: data.icon.present ? data.icon.value : this.icon,
@@ -355,6 +398,7 @@ class Category extends DataClass implements Insertable<Category> {
           ..write('updatedAt: $updatedAt, ')
           ..write('id: $id, ')
           ..write('name: $name, ')
+          ..write('starterKey: $starterKey, ')
           ..write('parentId: $parentId, ')
           ..write('packType: $packType, ')
           ..write('icon: $icon, ')
@@ -364,8 +408,17 @@ class Category extends DataClass implements Insertable<Category> {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(uuid, updatedAt, id, name, parentId, packType, icon, color);
+  int get hashCode => Object.hash(
+    uuid,
+    updatedAt,
+    id,
+    name,
+    starterKey,
+    parentId,
+    packType,
+    icon,
+    color,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -374,6 +427,7 @@ class Category extends DataClass implements Insertable<Category> {
           other.updatedAt == this.updatedAt &&
           other.id == this.id &&
           other.name == this.name &&
+          other.starterKey == this.starterKey &&
           other.parentId == this.parentId &&
           other.packType == this.packType &&
           other.icon == this.icon &&
@@ -385,6 +439,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
   final Value<int> updatedAt;
   final Value<int> id;
   final Value<String> name;
+  final Value<StarterCategory?> starterKey;
   final Value<int?> parentId;
   final Value<PackType> packType;
   final Value<String?> icon;
@@ -394,6 +449,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     this.updatedAt = const Value.absent(),
     this.id = const Value.absent(),
     this.name = const Value.absent(),
+    this.starterKey = const Value.absent(),
     this.parentId = const Value.absent(),
     this.packType = const Value.absent(),
     this.icon = const Value.absent(),
@@ -404,6 +460,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     this.updatedAt = const Value.absent(),
     this.id = const Value.absent(),
     required String name,
+    this.starterKey = const Value.absent(),
     this.parentId = const Value.absent(),
     required PackType packType,
     this.icon = const Value.absent(),
@@ -415,6 +472,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     Expression<int>? updatedAt,
     Expression<int>? id,
     Expression<String>? name,
+    Expression<String>? starterKey,
     Expression<int>? parentId,
     Expression<int>? packType,
     Expression<String>? icon,
@@ -425,6 +483,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
       if (updatedAt != null) 'updated_at': updatedAt,
       if (id != null) 'id': id,
       if (name != null) 'name': name,
+      if (starterKey != null) 'starter_key': starterKey,
       if (parentId != null) 'parent_id': parentId,
       if (packType != null) 'pack_type': packType,
       if (icon != null) 'icon': icon,
@@ -437,6 +496,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     Value<int>? updatedAt,
     Value<int>? id,
     Value<String>? name,
+    Value<StarterCategory?>? starterKey,
     Value<int?>? parentId,
     Value<PackType>? packType,
     Value<String?>? icon,
@@ -447,6 +507,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
       updatedAt: updatedAt ?? this.updatedAt,
       id: id ?? this.id,
       name: name ?? this.name,
+      starterKey: starterKey ?? this.starterKey,
       parentId: parentId ?? this.parentId,
       packType: packType ?? this.packType,
       icon: icon ?? this.icon,
@@ -468,6 +529,11 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     }
     if (name.present) {
       map['name'] = Variable<String>(name.value);
+    }
+    if (starterKey.present) {
+      map['starter_key'] = Variable<String>(
+        $CategoriesTable.$converterstarterKeyn.toSql(starterKey.value),
+      );
     }
     if (parentId.present) {
       map['parent_id'] = Variable<int>(parentId.value);
@@ -493,6 +559,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
           ..write('updatedAt: $updatedAt, ')
           ..write('id: $id, ')
           ..write('name: $name, ')
+          ..write('starterKey: $starterKey, ')
           ..write('parentId: $parentId, ')
           ..write('packType: $packType, ')
           ..write('icon: $icon, ')
@@ -3344,6 +3411,7 @@ typedef $$CategoriesTableCreateCompanionBuilder =
       Value<int> updatedAt,
       Value<int> id,
       required String name,
+      Value<StarterCategory?> starterKey,
       Value<int?> parentId,
       required PackType packType,
       Value<String?> icon,
@@ -3355,6 +3423,7 @@ typedef $$CategoriesTableUpdateCompanionBuilder =
       Value<int> updatedAt,
       Value<int> id,
       Value<String> name,
+      Value<StarterCategory?> starterKey,
       Value<int?> parentId,
       Value<PackType> packType,
       Value<String?> icon,
@@ -3429,6 +3498,12 @@ class $$CategoriesTableFilterComposer
   ColumnFilters<String> get name => $composableBuilder(
     column: $table.name,
     builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<StarterCategory?, StarterCategory, String>
+  get starterKey => $composableBuilder(
+    column: $table.starterKey,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 
   ColumnWithTypeConverterFilters<PackType, PackType, int> get packType =>
@@ -3525,6 +3600,11 @@ class $$CategoriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get starterKey => $composableBuilder(
+    column: $table.starterKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get packType => $composableBuilder(
     column: $table.packType,
     builder: (column) => ColumnOrderings(column),
@@ -3584,6 +3664,12 @@ class $$CategoriesTableAnnotationComposer
 
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<StarterCategory?, String> get starterKey =>
+      $composableBuilder(
+        column: $table.starterKey,
+        builder: (column) => column,
+      );
 
   GeneratedColumnWithTypeConverter<PackType, int> get packType =>
       $composableBuilder(column: $table.packType, builder: (column) => column);
@@ -3675,6 +3761,7 @@ class $$CategoriesTableTableManager
                 Value<int> updatedAt = const Value.absent(),
                 Value<int> id = const Value.absent(),
                 Value<String> name = const Value.absent(),
+                Value<StarterCategory?> starterKey = const Value.absent(),
                 Value<int?> parentId = const Value.absent(),
                 Value<PackType> packType = const Value.absent(),
                 Value<String?> icon = const Value.absent(),
@@ -3684,6 +3771,7 @@ class $$CategoriesTableTableManager
                 updatedAt: updatedAt,
                 id: id,
                 name: name,
+                starterKey: starterKey,
                 parentId: parentId,
                 packType: packType,
                 icon: icon,
@@ -3695,6 +3783,7 @@ class $$CategoriesTableTableManager
                 Value<int> updatedAt = const Value.absent(),
                 Value<int> id = const Value.absent(),
                 required String name,
+                Value<StarterCategory?> starterKey = const Value.absent(),
                 Value<int?> parentId = const Value.absent(),
                 required PackType packType,
                 Value<String?> icon = const Value.absent(),
@@ -3704,6 +3793,7 @@ class $$CategoriesTableTableManager
                 updatedAt: updatedAt,
                 id: id,
                 name: name,
+                starterKey: starterKey,
                 parentId: parentId,
                 packType: packType,
                 icon: icon,

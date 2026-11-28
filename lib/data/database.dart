@@ -14,6 +14,20 @@ part 'database.g.dart';
 /// Which section of the dashboard a category's weight is counted under.
 enum PackType { food, gear, water }
 
+/// The built-in label of a starter category, until the user renames it.
+enum StarterCategory {
+  packs, sleep, kitchen, clothing, food, water;
+
+  String label(AppLocalizations l) => switch (this) {
+        packs => l.seedPacks,
+        sleep => l.seedSleep,
+        kitchen => l.seedKitchen,
+        clothing => l.seedClothing,
+        food => l.packFood,
+        water => l.packWater,
+      };
+}
+
 /// Rough condition of a gear item, set when adding it.
 enum ItemCondition { newItem, needsReplacement, wornOut }
 
@@ -49,6 +63,7 @@ mixin Synced on Table {
 class Categories extends Table with Synced {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get name => text()();
+  TextColumn get starterKey => textEnum<StarterCategory>().nullable()();
   IntColumn get parentId =>
       integer().nullable().references(Categories, #id)();
 
@@ -222,7 +237,7 @@ class AppDatabase extends _$AppDatabase {
   final String seedLanguage;
 
   @override
-  int get schemaVersion => 22;
+  int get schemaVersion => 23;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -323,6 +338,9 @@ class AppDatabase extends _$AppDatabase {
           if (from < 22) {
             await m.addColumn(appSettings, appSettings.confirmItemDelete);
           }
+          if (from < 23) {
+            await m.addColumn(categories, categories.starterKey);
+          }
         },
       );
 
@@ -400,17 +418,18 @@ class AppDatabase extends _$AppDatabase {
     final code = language ?? seedLanguage;
     final l = lookupAppLocalizations(Locale(code == 'ru' ? 'ru' : 'en'));
     final starters = [
-      (l.seedPacks, PackType.gear, 'backpack', 'terracotta'),
-      (l.seedSleep, PackType.gear, 'sleep', 'plum'),
-      (l.seedKitchen, PackType.gear, 'kitchen', 'mustard'),
-      (l.seedClothing, PackType.gear, 'clothing', 'sage'),
-      (l.packFood, PackType.food, 'food', 'terracotta'),
-      (l.packWater, PackType.water, 'water', 'teal'),
+      (StarterCategory.packs, PackType.gear, 'backpack', 'terracotta'),
+      (StarterCategory.sleep, PackType.gear, 'sleep', 'plum'),
+      (StarterCategory.kitchen, PackType.gear, 'kitchen', 'mustard'),
+      (StarterCategory.clothing, PackType.gear, 'clothing', 'sage'),
+      (StarterCategory.food, PackType.food, 'food', 'terracotta'),
+      (StarterCategory.water, PackType.water, 'water', 'teal'),
     ];
-    for (final (name, packType, icon, color) in starters) {
+    for (final (starter, packType, icon, color) in starters) {
       await into(categories).insert(
         CategoriesCompanion.insert(
-          name: name,
+          name: starter.label(l),
+          starterKey: Value(starter),
           packType: packType,
           icon: Value(icon),
           color: Value(color),
@@ -763,7 +782,7 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> updateCategory({
     required int id,
-    required String name,
+    String? name,
     required int? parentId,
     required PackType packType,
     String? icon,
@@ -771,7 +790,8 @@ class AppDatabase extends _$AppDatabase {
   }) {
     return (update(categories)..where((c) => c.id.equals(id))).write(
       CategoriesCompanion(
-        name: Value(name),
+        name: name == null ? const Value.absent() : Value(name),
+        starterKey: name == null ? const Value.absent() : const Value(null),
         parentId: Value(parentId),
         packType: Value(packType),
         icon: Value(icon),

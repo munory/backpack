@@ -9,13 +9,11 @@ class SelectionAction {
     required this.label,
     required this.icon,
     required this.onTap,
-    this.dangerous = false,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback onTap;
-  final bool dangerous;
 }
 
 /// The panel above the tab bar while items are selected: how many, a way
@@ -32,9 +30,36 @@ class SelectionBar extends StatelessWidget {
   final VoidCallback onCancel;
   final List<SelectionAction> actions;
 
+  Widget _stackedAction(SelectionAction action) {
+    return TextButton(
+      onPressed: action.onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.textPrimary,
+        alignment: Alignment.topCenter,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(action.icon, size: 18),
+          const SizedBox(height: 4),
+          Text(action.label, textAlign: TextAlign.center),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final countLabel = Text(l.selectedCount(count), style: const TextStyle(fontWeight: FontWeight.w600));
+    final closeButton = IconButton(
+      icon: const Icon(Icons.close, size: 20),
+      tooltip: l.cancel,
+      onPressed: onCancel,
+    );
+    final singleAction = actions.length == 1 ? actions.single : null;
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
       decoration: BoxDecoration(
@@ -47,40 +72,46 @@ class SelectionBar extends StatelessWidget {
           ),
         ],
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(l.selectedCount(count), style: const TextStyle(fontWeight: FontWeight.w600)),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close, size: 20),
-                tooltip: l.cancel,
-                onPressed: onCancel,
-              ),
-            ],
-          ),
-          Row(
-            children: [
-              for (final action in actions)
+      child: singleAction != null
+          ? Row(
+              children: [
+                const SizedBox(width: 12),
                 Expanded(
-                  child: TextButton.icon(
-                    onPressed: action.onTap,
-                    style: TextButton.styleFrom(
-                      foregroundColor: action.dangerous ? AppColors.overWeight : AppColors.accent,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                    ),
-                    icon: Icon(action.icon, size: 18),
-                    label: FittedBox(fit: BoxFit.scaleDown, child: Text(action.label)),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    children: [
+                      countLabel,
+                      TextButton.icon(
+                        onPressed: singleAction.onTap,
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.accent,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                        ),
+                        icon: Icon(singleAction.icon, size: 18),
+                        label: Text(singleAction.label, textAlign: TextAlign.center),
+                      ),
+                    ],
                   ),
                 ),
-            ],
-          ),
-        ],
-      ),
+                closeButton,
+              ],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(children: [const SizedBox(width: 12), Expanded(child: countLabel), closeButton]),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final action in actions) Expanded(child: _stackedAction(action)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }

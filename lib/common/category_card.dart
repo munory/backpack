@@ -8,6 +8,7 @@ import 'app_checkbox.dart';
 import 'category_style.dart';
 import 'item_name.dart';
 import 'l10n.dart';
+import 'narrow_screen.dart';
 import 'reveal_glow.dart';
 import 'selection_bar.dart';
 import 'theme.dart';
@@ -353,7 +354,7 @@ class _CategoryCardState extends State<CategoryCard> {
                   Expanded(
                     child: UnbrokenText(
                       widget.title,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                      style: TextStyle(fontSize: categoryTitleSize(context), fontWeight: FontWeight.w600),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -531,7 +532,7 @@ class _SubcategoryRow extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                category.name,
+                category.localizedName(context.l10n),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
@@ -650,6 +651,8 @@ class _ItemRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final conditionColor = colorForCondition(item.condition);
+    final l = context.l10n;
+    final showWornBadge = item.worn && MediaQuery.sizeOf(context).width < narrowScreenWidth;
 
     // The checkbox and item name are literal siblings in one Row, and the
     // condition line is a second row indented to match — that way Flutter
@@ -687,8 +690,11 @@ class _ItemRow extends StatelessWidget {
             },
       child: Padding(
         // The lead's extra height takes the place of the top padding, so
-        // rows are the same height with or without it.
-        padding: EdgeInsets.fromLTRB(4, hasLead ? 0 : 4, 4, 4),
+        // rows are the same height with or without it. The circle sits in
+        // the middle of its wider tap area, so on the right the row leaves
+        // as much room as shows left of the circle: a selected or just-added
+        // row's tint then has even margins on both sides.
+        padding: EdgeInsets.fromLTRB(4, hasLead ? 0 : 4, hasLead ? 4 + (leadWidth - _circleSize) / 2 : 4, 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -718,7 +724,7 @@ class _ItemRow extends StatelessWidget {
                       Flexible(
                         child: itemNameText(
                           item,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
                           showQuantity: !hasTripPicker,
                         ),
                       ),
@@ -757,20 +763,36 @@ class _ItemRow extends StatelessWidget {
                   Expanded(
                     child: Text.rich(
                       TextSpan(
-                        text: conditionLabel(context.l10n, item.condition),
+                        text: conditionLabel(l, item.condition),
                         style: TextStyle(fontSize: 13, color: conditionColor),
                         children: [
-                          for (final tag in [?packTypeLabel, if (item.worn) context.l10n.wornTag])
+                          for (final tag in [?packTypeLabel, if (item.worn && !showWornBadge) l.wornTag])
                             TextSpan(
                               text: ' · $tag',
                               style: TextStyle(color: AppColors.textSecondary.withValues(alpha: 0.55)),
                             ),
                         ],
                       ),
-                      maxLines: 1,
+                      maxLines: showWornBadge ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  if (showWornBadge) ...[
+                    const SizedBox(width: 8),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.trackBackground,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        child: Text(
+                          l.wornBadge,
+                          style: TextStyle(color: AppColors.textPrimary, fontSize: 11, fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -862,3 +884,10 @@ class _TripQuantityPicker extends StatelessWidget {
     );
   }
 }
+
+/// Leave room for the checkbox, icon, weight and buttons on phone screens.
+double categoryTitleSize(BuildContext context) => MediaQuery.sizeOf(context).width < 400 ? 14 : 15;
+
+/// About how wide the circle in an item row's lead is (the selection mark;
+/// the packed ring is a hair smaller).
+const _circleSize = 17.0;

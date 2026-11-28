@@ -40,7 +40,7 @@ String buildGearCsv({
         : (item.weightGrams / gramsPerOunce).toStringAsFixed(2);
     rows.add([
       item.name,
-      category?.name ?? '',
+      category?.localizedName(l) ?? '',
       '',
       '${item.quantity}',
       weight,
@@ -51,7 +51,7 @@ String buildGearCsv({
       section == PackType.gear ? '' : 'Consumable',
       conditionLabel(l, item.condition),
       packTypeLabel(l, section),
-      parent?.name ?? '',
+      parent?.localizedName(l) ?? '',
     ]);
   }
   // CRLF line endings, as the CSV standard (and Excel) expect.

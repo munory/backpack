@@ -140,6 +140,7 @@
   "wornLabel": "Worn",
   "wornHint": "Boots, the jacket you hike in — not counted in the pack weight",
   "wornTag": "worn",
+  "wornBadge": "On body",
   "wornColumn": "Worn",
   "yes": "Yes",
   "removeFromTrip": "Remove from trip",
@@ -218,9 +219,23 @@
   "importFromFile": "Import from file",
   "exportExcel": "Export to Excel",
   "exportLighterPack": "Export for LighterPack (CSV)",
-  "importTitle": "Import",
-  "importMappingTitle": "Which column is what?",
-  "importMappingHint": "We guessed what we could — check and fix it. Name and weight are required.",
+  "importTitle": "Import into inventory",
+  "importMappingTitle": "File columns",
+  "importPreviewAction": "Preview import",
+  "importOptionalColumns": "Optional fields",
+  "importWeightEach": "Weight per item",
+  "importColumnSample": "From the file: {values}",
+  "@importColumnSample": {"placeholders": {"values": {"type": "String"}}},
+  "importColumnEmpty": "This column is empty",
+  "importColumnWithExample": "{label} · e.g. {example}",
+  "@importColumnWithExample": {"placeholders": {"label": {"type": "String"}, "example": {"type": "String"}}},
+  "importDescriptionColumn": "Description",
+  "importLinkColumn": "Link",
+  "importPriceColumn": "Price",
+  "importColumnUnit": "From column: {column}",
+  "@importColumnUnit": {"placeholders": {"column": {"type": "String"}}},
+  "importItemWeight": "{quantity} × {weight}",
+  "@importItemWeight": {"placeholders": {"quantity": {"type": "int"}, "weight": {"type": "String"}}},
   "fieldUnit": "Weight unit",
   "fieldConsumable": "Consumable",
   "defaultUnit": "When no unit is given",
@@ -233,7 +248,6 @@
       }
     }
   },
-  "importExample": "Example",
   "next": "Next",
   "newCategoryCount": "{count, plural, =1{1 new category} other{{count} new categories}}",
   "@newCategoryCount": {
@@ -243,7 +257,7 @@
       }
     }
   },
-  "skippedRows": "{count, plural, =1{1 row skipped} other{{count} rows skipped}} — no name or weight",
+  "skippedRows": "{count, plural, =1{1 row skipped} other{{count} rows skipped}}",
   "@skippedRows": {
     "placeholders": {
       "count": {
@@ -251,6 +265,14 @@
       }
     }
   },
+  "importSourceRow": "Row {number}",
+  "@importSourceRow": {"placeholders": {"number": {"type": "int"}}},
+  "importUnnamedItems": "{count, plural, =1{1 item without a name} other{{count} items without a name}}",
+  "@importUnnamedItems": {"placeholders": {"count": {"type": "int"}}},
+  "importUnnamedItem": "No name",
+  "importMissingWeight": "Missing weight",
+  "importInvalidWeight": "Couldn't read weight “{value}”",
+  "@importInvalidWeight": {"placeholders": {"value": {"type": "String"}}},
   "duplicatesFound": "{count, plural, =1{1 item is already in your inventory} other{{count} items are already in your inventory}}",
   "@duplicatesFound": {
     "placeholders": {
@@ -262,7 +284,7 @@
   "duplicatesSkip": "Skip them",
   "duplicatesAdd": "Add copies",
   "alreadyHave": "already there",
-  "importButton": "Import ({items})",
+  "importButton": "Import {items}",
   "@importButton": {
     "placeholders": {
       "items": {
@@ -281,6 +303,7 @@
     }
   },
   "importReadError": "Couldn't read the file. Use .csv or .xlsx — an old .xls can be saved as .xlsx in Excel.",
+  "importSaveError": "Couldn't add the items. Try again.",
   "saveToPhone": "Save to phone",
   "sendTo": "Send…",
   "fileSaved": "File saved",
@@ -448,7 +471,7 @@
   "dontAskAgain": "Don’t ask again",
   "deleteCategoryTitle": "Delete the “{name}” category?",
   "deleteCategoryBody": "Its gear stays in your inventory, under Unsorted.",
-  "askBeforeDeletingItems": "Ask before deleting an item",
+  "askBeforeDeletingItems": "Ask before deleting an item",
   "no": "No",
   "@deleteItemTitle": {
     "placeholders": {

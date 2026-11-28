@@ -68,10 +68,12 @@ class FieldLabel extends StatelessWidget {
 
 /// One option in an [AppSelectField].
 class SelectOption<T> {
-  const SelectOption(this.value, this.label, {this.depth = 0});
+  const SelectOption(this.value, this.label, {this.depth = 0, this.menuLabel, this.menuSubtitle});
 
   final T value;
   final String label;
+  final String? menuLabel;
+  final String? menuSubtitle;
 
   /// Indentation level, for showing a category tree.
   final int depth;
@@ -143,12 +145,22 @@ class AppSelectField<T> extends StatelessWidget {
             value: option.value,
             child: Padding(
               padding: EdgeInsets.only(left: option.depth * 16.0),
-              child: Text(
-                option.label,
-                style: TextStyle(
-                  color: option.value == value ? AppColors.accent : AppColors.textPrimary,
-                  fontWeight: option.value == value ? FontWeight.w600 : FontWeight.normal,
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    option.menuLabel ?? option.label,
+                    maxLines: option.menuLabel == null ? null : 2,
+                    overflow: option.menuLabel == null ? null : TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: option.value == value ? AppColors.accent : AppColors.textPrimary,
+                      fontWeight: option.value == value ? FontWeight.w600 : FontWeight.normal,
+                    ),
+                  ),
+                  if (option.menuSubtitle case final subtitle?)
+                    Text(subtitle, style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                ],
               ),
             ),
           ),

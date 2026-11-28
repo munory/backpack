@@ -17,7 +17,7 @@ List<int> buildGearXlsx({
   required AppLocalizations l,
 }) {
   final categoryById = {for (final c in categories) c.id: c};
-  String categoryName(Item i) => i.categoryId == null ? '' : categoryById[i.categoryId]?.name ?? '';
+  String categoryName(Item i) => categoryById[i.categoryId]?.localizedName(l) ?? '';
   final sorted = [...items]..sort((a, b) {
       final ca = categoryName(a), cb = categoryName(b);
       // Uncategorized last, then by name within a category.
@@ -52,8 +52,8 @@ List<int> buildGearXlsx({
     final parent = category?.parentId == null ? null : categoryById[category!.parentId];
     sheet.appendRow([
       xl.TextCellValue(item.name),
-      xl.TextCellValue(category?.name ?? ''),
-      xl.TextCellValue(parent?.name ?? ''),
+      xl.TextCellValue(category?.localizedName(l) ?? ''),
+      xl.TextCellValue(parent?.localizedName(l) ?? ''),
       xl.TextCellValue(packTypeLabel(l, effectivePackType(item, categoryById))),
       xl.TextCellValue(conditionLabel(l, item.condition)),
       xl.IntCellValue(item.quantity),
