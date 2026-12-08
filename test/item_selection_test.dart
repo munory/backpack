@@ -74,11 +74,17 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('tapping an item opens it', (tester) async {
+  testWidgets('tapping an item opens its details sheet and edit goes to the form', (tester) async {
     await seedKitchen(tester);
     await pumpScreen(tester, const GearListScreen());
 
     await tester.tap(find.text('Горелка'));
+    await tester.pumpAndSettle();
+    expect(find.text('Готово к походу'), findsOneWidget);
+    expect(find.text('В рюкзаке'), findsOneWidget);
+    expect(find.byType(AddItemScreen), findsNothing);
+
+    await tester.tap(find.text('Редактировать'));
     await tester.pumpAndSettle();
     expect(find.byType(AddItemScreen), findsOneWidget);
   });
@@ -153,6 +159,42 @@ void main() {
     expect(rows, hasLength(2));
   });
 
+  testWidgets('Главная: weight indicators fit alongside the trip quantity on a narrow phone', (tester) async {
+    await run(tester, () async {
+      kitchen = (await (db.select(db.categories)..where((c) => c.name.equals('Кухня'))).getSingle()).id;
+      final item = await db.addItem(
+        name: 'Запасной газовый баллон с переходником',
+        weightGrams: 230,
+        categoryId: kitchen,
+        condition: ItemCondition.newItem,
+        quantity: 3,
+        worn: true,
+        consumable: true,
+        description: 'Взять переходник',
+        productLink: 'https://example.com/stove',
+      );
+      final trip = await db.createTrip(name: 'Карелия');
+      await db.setActiveTrip(trip);
+      await db.setItemPacked(item, true, quantity: 2);
+    });
+    await pumpScreen(tester, const DashboardScreen(), theme: buildAppTheme());
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+
+    final shirt = find.byTooltip('Надето на мне');
+    final consumable = find.byTooltip('Расходник');
+    final quantity = find.text('2 из 3');
+    expect(shirt, findsOneWidget);
+    expect(consumable, findsOneWidget);
+    expect(quantity, findsOneWidget);
+    expect(find.byTooltip('Описание'), findsNothing);
+    expect(find.byIcon(Icons.link), findsNothing);
+    expect(tester.getCenter(consumable).dy, tester.getCenter(shirt).dy);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Главная: the selection action fits on one line and wraps with large text', (tester) async {
     await seedKitchen(tester);
     await run(tester, () async {
@@ -219,6 +261,8 @@ void main() {
     await seedKitchen(tester);
     await pumpScreen(tester, const GearListScreen());
     await tester.tap(find.text('Горелка'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Редактировать'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Ещё'));

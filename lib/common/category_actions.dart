@@ -53,9 +53,8 @@ Future<bool> deleteItemsWithConfirmation(BuildContext context, AppDatabase db, L
   return ok;
 }
 
-/// Deletes a category — always asking first: everything in it would lose
-/// its place at once. One with subcategories isn't deleted at all (they go
-/// first), and that's said instead of asking.
+/// Always asks before deleting a category. Categories with subcategories
+/// require moving or deleting their children first.
 Future<void> deleteCategoryWithConfirmation(
   BuildContext context,
   AppDatabase db,
@@ -80,8 +79,91 @@ Future<void> deleteCategoryWithConfirmation(
     );
     return;
   }
-  if (await _confirm(context, title: l.deleteCategoryTitle(category.localizedName(l)), body: l.deleteCategoryBody)) {
-    await db.deleteCategory(category.id);
+  final itemCount = await db.countCategoryItems(category.id);
+  if (!context.mounted) return;
+  final choice = await showDialog<_CategoryDeletion>(
+    context: context,
+    builder: (_) => _CategoryDeleteDialog(name: category.localizedName(l), itemCount: itemCount),
+  );
+  if (choice != null) {
+    await db.deleteCategory(category.id, withItems: choice == _CategoryDeletion.deleteItems);
+  }
+}
+
+enum _CategoryDeletion { keepItems, deleteItems }
+
+class _CategoryDeleteDialog extends StatefulWidget {
+  const _CategoryDeleteDialog({required this.name, required this.itemCount});
+
+  final String name;
+  final int itemCount;
+
+  @override
+  State<_CategoryDeleteDialog> createState() => _CategoryDeleteDialogState();
+}
+
+class _CategoryDeleteDialogState extends State<_CategoryDeleteDialog> {
+  var _choice = _CategoryDeletion.keepItems;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final hasItems = widget.itemCount > 0;
+    final deleteItems = _choice == _CategoryDeletion.deleteItems;
+    final theme = Theme.of(context);
+    final confirmLabel = switch ((hasItems, deleteItems)) {
+      (false, _) => l.delete,
+      (true, false) => l.deleteCategoryAction,
+      (true, true) => l.deleteCategoryWithItemsAction,
+    };
+
+    return AlertDialog(
+      scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+      titleTextStyle: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+      title: Text(l.deleteCategoryTitle(widget.name)),
+      contentPadding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+      content: hasItems
+          ? RadioGroup<_CategoryDeletion>(
+              groupValue: _choice,
+              onChanged: (choice) {
+                if (choice != null) setState(() => _choice = choice);
+              },
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6, right: 6, bottom: 4),
+                    child: Text(l.deleteCategoryItemCount(l.itemCount(widget.itemCount))),
+                  ),
+                  RadioListTile(
+                    value: _CategoryDeletion.keepItems,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(l.deleteCategoryOnly),
+                    subtitle: Text(l.deleteCategoryBody),
+                  ),
+                  RadioListTile(
+                    value: _CategoryDeletion.deleteItems,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(l.deleteCategoryAndItems),
+                    subtitle: Text(l.deleteCategoryAndItemsBody),
+                  ),
+                ],
+              ),
+            )
+          : null,
+      actionsPadding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+      actions: [
+        DialogButtons(
+          onCancel: () => Navigator.pop(context),
+          confirmLabel: confirmLabel,
+          onConfirm: () => Navigator.pop(context, _choice),
+          dangerous: deleteItems || !hasItems,
+        ),
+      ],
+    );
   }
 }
 

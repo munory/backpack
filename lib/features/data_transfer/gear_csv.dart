@@ -14,7 +14,7 @@ const lighterPackColumns = [
 
 /// What LighterPack has no place for, appended after its columns so a
 /// round trip through our own import loses nothing.
-const extraColumns = ['condition', 'section', 'parent category'];
+const extraColumns = ['condition', 'section', 'parent category', 'item consumable'];
 
 /// The whole closet as CSV text. Weight is per single item (LighterPack's
 /// convention, with qty alongside): whole grams in metric, ounces to two
@@ -41,17 +41,18 @@ String buildGearCsv({
     rows.add([
       item.name,
       category?.localizedName(l) ?? '',
-      '',
+      item.description ?? '',
       '${item.quantity}',
       weight,
       unit == WeightUnit.metric ? 'g' : 'oz',
-      '',
+      item.productLink ?? '',
       '',
       item.worn ? 'Worn' : '',
-      section == PackType.gear ? '' : 'Consumable',
+      section != PackType.gear || item.consumable == true ? 'Consumable' : '',
       conditionLabel(l, item.condition),
       packTypeLabel(l, section),
       parent?.localizedName(l) ?? '',
+      item.consumable == true ? 'yes' : '',
     ]);
   }
   // CRLF line endings, as the CSV standard (and Excel) expect.

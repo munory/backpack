@@ -265,8 +265,70 @@ class AppLocalizationsRu extends AppLocalizations {
   String get changeTarget => 'Изменить целевой вес';
 
   @override
-  String get baseWeightHint =>
-      'Только снаряжение и рюкзак — без еды, воды и того, что надето';
+  String get baseWeightHint => 'Без еды, воды, расходников и того, что надето';
+
+  @override
+  String get itemDescription => 'Описание (необязательно)';
+
+  @override
+  String get fieldDescription => 'Описание';
+
+  @override
+  String get addProductLink => 'Добавить ссылку';
+
+  @override
+  String get addItemByLink => 'Добавить по ссылке';
+
+  @override
+  String campingStoveProductName(String model) {
+    return 'Горелка $model';
+  }
+
+  @override
+  String get fillFromProductLink => 'Заполнить по ссылке';
+
+  @override
+  String get loadingProductPage => 'Читаем страницу…';
+
+  @override
+  String get productPageFilled =>
+      'Проверьте предложенные данные перед сохранением';
+
+  @override
+  String get productPageNoWeight => 'Вес нужно указать вручную';
+
+  @override
+  String get productPageFieldsKept => 'Введённые данные сохранены';
+
+  @override
+  String get productPageUnavailable =>
+      'Не удалось получить данные. Вещь можно заполнить вручную';
+
+  @override
+  String get productPageAccessDenied =>
+      'Сайт ограничивает автозаполнение. Откройте страницу товара и заполните данные вручную';
+
+  @override
+  String get productLink => 'Ссылка на товар';
+
+  @override
+  String get openProductLink => 'Открыть страницу товара';
+
+  @override
+  String get invalidProductLink =>
+      'Вставьте адрес страницы, который начинается с https:// или http://';
+
+  @override
+  String get productLinkOpenFailed => 'Не удалось открыть ссылку';
+
+  @override
+  String get consumableHint => 'Входит в общий вес, исключается из базового';
+
+  @override
+  String get weightRoleLabel => 'В расчёте веса';
+
+  @override
+  String get inBackpack => 'В рюкзаке';
 
   @override
   String wornOnYou(String weight) {
@@ -462,8 +524,22 @@ class AppLocalizationsRu extends AppLocalizations {
   String get importColumnEmpty => 'В этом столбце нет данных';
 
   @override
-  String importColumnWithExample(String label, String example) {
-    return '$label · например, $example';
+  String get importCreateCategory => 'Создать новую категорию';
+
+  @override
+  String importExistingCategory(String name) {
+    return 'В существующую: $name';
+  }
+
+  @override
+  String get importSuggestCategories => 'Подобрать категории';
+
+  @override
+  String get importWithoutCategory => 'Без категории в файле';
+
+  @override
+  String importItemCategory(String name) {
+    return 'Категория для «$name»';
   }
 
   @override
@@ -944,12 +1020,32 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String deleteCategoryTitle(String name) {
-    return 'Удалить категорию «$name»?';
+    return 'Удалить «$name»?';
   }
 
   @override
-  String get deleteCategoryBody =>
-      'Её вещи останутся в Инвентаре, в «Неразобранном».';
+  String get deleteCategoryBody => 'Вещи перейдут в «Неразобранное».';
+
+  @override
+  String deleteCategoryItemCount(String items) {
+    return 'В категории $items.';
+  }
+
+  @override
+  String get deleteCategoryOnly => 'Только категорию';
+
+  @override
+  String get deleteCategoryAndItems => 'Категорию и вещи';
+
+  @override
+  String get deleteCategoryAndItemsBody =>
+      'Вещи исчезнут из Инвентаря и всех походов.';
+
+  @override
+  String get deleteCategoryAction => 'Удалить категорию';
+
+  @override
+  String get deleteCategoryWithItemsAction => 'Удалить с вещами';
 
   @override
   String get askBeforeDeletingItems => 'Спрашивать перед удалением вещи';

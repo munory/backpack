@@ -30,7 +30,7 @@ void main() {
     expect(
       lines(csv).single,
       'Item Name,Category,desc,qty,weight,unit,url,price,worn,consumable,'
-      'condition,section,parent category',
+      'condition,section,parent category,item consumable',
     );
   });
 
@@ -45,8 +45,8 @@ void main() {
       l: ru,
     );
     expect(lines(csv)[1],
-        'Коврик NeoAir,Коврики,,1,340,g,,,,,Требует ремонта,Снаряжение,Спальная система');
-    expect(lines(csv)[2], 'Батончик,Еда,,4,50,g,,,,Consumable,Готово к походу,Еда,');
+        'Коврик NeoAir,Коврики,,1,340,g,,,,,Требует ремонта,Снаряжение,Спальная система,');
+    expect(lines(csv)[2], 'Батончик,Еда,,4,50,g,,,,Consumable,Готово к походу,Еда,,');
   });
 
   test('imperial writes ounces; uncategorized items keep their own section', () {
@@ -64,7 +64,7 @@ void main() {
       unit: WeightUnit.imperial,
       l: en,
     );
-    expect(lines(csv)[1], 'Bottle,,,1,7.05,oz,,,,Consumable,Trail-ready,Water,');
+    expect(lines(csv)[1], 'Bottle,,,1,7.05,oz,,,,Consumable,Trail-ready,Water,,');
   });
 
   test('names with commas or quotes are quoted', () {

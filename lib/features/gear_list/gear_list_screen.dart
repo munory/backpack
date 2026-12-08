@@ -7,6 +7,7 @@ import '../../common/category_card.dart';
 import '../../common/category_form_sheet.dart';
 import '../../common/empty_state.dart';
 import '../../common/input_decoration.dart';
+import '../../common/item_details_sheet.dart';
 import '../../common/item_name.dart';
 import '../../common/l10n.dart';
 import '../../common/navigation.dart';
@@ -202,9 +203,19 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
                 packedItemIds: packedItemIds,
                 onTogglePacked: (item, packed, quantity) => db.setItemPacked(item.id, packed, quantity: quantity),
                 onToggleAllPacked: (items, packed) => db.setItemsPacked([for (final i in items) i.id], packed),
-                onEditItem: (item) => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => AddItemScreen(editing: item)),
-                ),
+                onEditItem: (item) {
+                  final catName = item.categoryId == null
+                      ? l.uncategorized
+                      : categoryById[item.categoryId]?.localizedName(l);
+                  showItemDetailsSheet(
+                    context,
+                    item: item,
+                    categoryName: catName,
+                    onEdit: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => AddItemScreen(editing: item)),
+                    ),
+                  );
+                },
                 selectedItemIds: _selected,
                 onToggleSelected: _toggleSelected,
                 onAddItem: entry.category == null ? null : () => _addItem(categoryId: entry.category!.id),
@@ -326,6 +337,7 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
       for (final item in matches)
         FilteredItemRow(
           item: item,
+          showIndicators: true,
           categoryName: item.categoryId == null
               ? context.l10n.noCategory
               : categoryById[item.categoryId]?.localizedName(context.l10n),
@@ -337,8 +349,15 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
           },
           onTap: _selected.isNotEmpty
               ? () => _toggleSelected(item)
-              : () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => AddItemScreen(editing: item)),
+              : () => showItemDetailsSheet(
+                    context,
+                    item: item,
+                    categoryName: item.categoryId == null
+                        ? context.l10n.noCategory
+                        : categoryById[item.categoryId]?.localizedName(context.l10n),
+                    onEdit: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => AddItemScreen(editing: item)),
+                    ),
                   ),
         ),
     ];
@@ -651,6 +670,7 @@ class FilteredItemRow extends StatelessWidget {
     required this.item,
     required this.categoryName,
     required this.onTap,
+    this.showIndicators = false,
     this.selecting = false,
     this.selected = false,
     this.onLongPress,
@@ -662,10 +682,10 @@ class FilteredItemRow extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+  final bool showIndicators;
 
   @override
   Widget build(BuildContext context) {
-    final conditionColor = colorForCondition(item.condition);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
@@ -680,48 +700,42 @@ class FilteredItemRow extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (selecting) SelectionMark(selected: selected, height: 22),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    itemNameText(item, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 2),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(color: conditionColor, shape: BoxShape.circle),
-                        ),
-                        const SizedBox(width: 5),
-                        // One text, so a long category name ends in "…"
-                        // instead of running off the card.
-                        Expanded(
-                          child: Text.rich(
-                            TextSpan(
-                              text: conditionLabel(context.l10n, item.condition),
-                              style: TextStyle(fontSize: 13, color: conditionColor),
-                              children: [
-                                for (final tag in [?categoryName, if (item.worn) context.l10n.wornTag])
-                                  TextSpan(
-                                    text: ' · $tag',
-                                    style: TextStyle(color: AppColors.textSecondary.withValues(alpha: 0.6)),
-                                  ),
-                              ],
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        ConditionDot(condition: item.condition),
+                        const SizedBox(width: 7),
+                        Expanded(child: itemNameText(item, style: const TextStyle(fontWeight: FontWeight.w600))),
+                        const SizedBox(width: 8),
+                        if (showIndicators && (item.worn || item.consumable == true)) ...[
+                          ItemWeightIndicators(item: item),
+                          const SizedBox(width: 6),
+                        ],
+                        Text(
+                          formatWeight(context, item.weightGrams * item.quantity),
+                          style: TextStyle(
+                            color: item.worn ? AppColors.textSecondary.withValues(alpha: 0.6) : null,
                           ),
                         ),
                       ],
                     ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 13.5),
+                      child: ItemStatusLine(
+                        item: item,
+                        detail: categoryName,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(formatWeight(context, item.weightGrams * item.quantity)),
             ],
           ),
         ),

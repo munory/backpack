@@ -1,9 +1,12 @@
 import 'package:backpack/common/category_card.dart';
+import 'package:backpack/common/item_name.dart';
 import 'package:backpack/common/l10n.dart';
 import 'package:backpack/common/narrow_screen.dart';
 import 'package:backpack/common/selection_bar.dart';
+import 'package:backpack/common/theme.dart';
 import 'package:backpack/common/weight_format.dart';
 import 'package:backpack/data/database.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -58,13 +61,13 @@ void main() {
   });
 
   for (final language in ['en', 'ru']) {
-    testWidgets('the worn badge sits under the weight only on narrow screens ($language)', (tester) async {
-      tester.view.physicalSize = const Size(320 * 3, 533 * 3);
+    testWidgets('condition dot and weight indicators keep the row on one line ($language)', (tester) async {
+      tester.view.physicalSize = const Size(384 * 3, 533 * 3);
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      final item = Item(
+      const item = Item(
         id: 1,
         uuid: 'u1',
         name: 'Waterproof jacket with a hood',
@@ -74,9 +77,17 @@ void main() {
         packType: PackType.gear,
         quantity: 1,
         worn: true,
+        consumable: true,
+        description: 'Bring the hood and the spare liner.',
+        productLink: 'https://example.com/jacket',
         updatedAt: 0,
       );
-      await tester.pumpWidget(MaterialApp(
+      Future<void> pumpCard({
+        ItemCondition condition = ItemCondition.needsReplacement,
+        bool plain = false,
+      }) =>
+          tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
         locale: Locale(language),
         supportedLocales: const [Locale('en'), Locale('ru')],
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -86,36 +97,62 @@ void main() {
             title: 'Rain gear',
             packType: PackType.gear,
             weightGrams: 380,
-            items: [item],
+            category: const Category(id: 1, uuid: 'gear', updatedAt: 0, name: 'Rain gear', packType: PackType.gear),
+            items: [
+              if (plain)
+                item.copyWith(
+                  condition: condition,
+                  worn: false,
+                  description: const Value(null),
+                  productLink: const Value(null),
+                  consumable: const Value(false),
+                )
+              else
+                item.copyWith(condition: condition),
+            ],
             selectedItemIds: const {1},
             onToggleSelected: (_) {},
           ),
         ),
       ));
+      await pumpCard();
       await tester.tap(find.text('Rain gear'));
       await tester.pumpAndSettle();
 
       final context = tester.element(find.text(item.name));
       final l = context.l10n;
-      final badge = find.text(l.wornBadge);
+      final dot = find.byType(ConditionDot);
+      final shirtIcon = find.byTooltip(l.wornLabel);
+      final consumableIcon = find.byTooltip(l.fieldConsumable);
       final weight = find.text(formatWeight(context, item.weightGrams)).last;
-      final status = '${conditionLabel(l, item.condition)} · ${packTypeLabel(l, PackType.gear)}';
-      final inlineTag = find.text('$status · ${l.wornTag}', findRichText: true);
+      expect(dot, findsOneWidget);
+      expect(shirtIcon, findsOneWidget);
+      expect(consumableIcon, findsOneWidget);
+      // Description, link and condition text live in the details sheet, not on the row.
+      expect(find.text(conditionLabel(l, item.condition)), findsNothing);
+      expect(find.byTooltip(l.fieldDescription), findsNothing);
+      expect(find.byTooltip(l.productLink), findsNothing);
+      expect(find.byType(ItemStatusLine), findsNothing);
+      expect(tester.getCenter(dot).dy, closeTo(tester.getCenter(find.text(item.name)).dy, 2));
+      expect(tester.getTopRight(dot).dx, lessThan(tester.getTopLeft(find.text(item.name)).dx));
+      expect(tester.getTopRight(shirtIcon).dx, lessThan(tester.getTopLeft(consumableIcon).dx));
+      expect(tester.getTopRight(consumableIcon).dx, lessThan(tester.getTopLeft(weight).dx));
 
-      expect(badge, findsOneWidget);
-      expect(tester.getTopLeft(badge).dy, greaterThanOrEqualTo(tester.getBottomLeft(weight).dy));
-      expect(inlineTag, findsNothing);
-
+      tester.view.physicalSize = const Size(320 * 3, 533 * 3);
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       await tester.pumpAndSettle();
-      expect(badge, findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      tester.view.physicalSize = const Size(360 * 3, 533 * 3);
-      tester.platformDispatcher.textScaleFactorTestValue = 1;
+      await pumpCard(condition: ItemCondition.newItem, plain: true);
       await tester.pumpAndSettle();
-      expect(badge, findsNothing);
-      expect(inlineTag, findsOneWidget);
+      expect(dot, findsOneWidget);
+      expect(shirtIcon, findsNothing);
+      expect(consumableIcon, findsNothing);
+      expect(tester.widget<ConditionDot>(dot).condition, ItemCondition.newItem);
+
+      await pumpCard(condition: ItemCondition.wornOut);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ConditionDot>(dot).condition, ItemCondition.wornOut);
     });
   }
 }

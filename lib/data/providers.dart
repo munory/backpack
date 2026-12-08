@@ -214,6 +214,15 @@ final wornWeightProvider = Provider<int>((ref) {
   return _totalWeight(items.where((i) => i.worn).toList());
 });
 
+final baseWeightProvider = Provider<int>((ref) {
+  final items = ref.watch(activeTripItemsProvider).value ?? const <Item>[];
+  final categories = ref.watch(categoriesProvider).value ?? const <Category>[];
+  final categoryById = {for (final category in categories) category.id: category};
+  return _totalWeight(items.where((item) =>
+    !item.worn && item.consumable != true &&
+    effectivePackType(item, categoryById) == PackType.gear).toList());
+});
+
 /// The pack's weight grouped by Food / Gear / Water, for the active trip —
 /// worn items left out, so the three add up to [totalWeightProvider].
 final weightByPackTypeProvider = Provider<Map<PackType, int>>((ref) {

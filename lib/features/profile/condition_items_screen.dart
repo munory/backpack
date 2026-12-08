@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../common/insets.dart';
+import '../../common/item_details_sheet.dart';
 import '../../common/l10n.dart';
 import '../../common/theme.dart';
 import '../../data/database.dart';
@@ -36,9 +37,16 @@ class ConditionItemsScreen extends ConsumerWidget {
                 for (final item in items)
                   FilteredItemRow(
                     item: item,
+                    showIndicators: true,
                     categoryName: item.categoryId == null ? l.noCategory : categoryById[item.categoryId]?.localizedName(l),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => AddItemScreen(editing: item)),
+                    onTap: () => showItemDetailsSheet(
+                      context,
+                      item: item,
+                      categoryName:
+                          item.categoryId == null ? l.noCategory : categoryById[item.categoryId]?.localizedName(l),
+                      onEdit: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => AddItemScreen(editing: item)),
+                      ),
                     ),
                   ),
               ],

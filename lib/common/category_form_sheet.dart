@@ -57,7 +57,11 @@ Set<int> _descendantIds(int categoryId, List<Category> all) {
 /// category in place instead of creating a new one. Returns the created or
 /// edited category's id, or null if the user cancelled.
 Future<int?> showCategoryFormSheet(BuildContext context, {Category? editing}) {
-  final initialName = editing?.localizedName(context.l10n) ?? '';
+  final l = context.l10n;
+  final initialName = editing?.localizedName(l) ?? '';
+  final editsTranslation = editing?.starterKey == null &&
+      editing?.translatedName != null &&
+      editing?.translatedNameLanguage == l.localeName;
   return showModalBottomSheet<int>(
     context: context,
     isScrollControlled: true,
@@ -67,15 +71,20 @@ Future<int?> showCategoryFormSheet(BuildContext context, {Category? editing}) {
     ),
     builder: (context) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: _CategoryFormDialog(editing: editing, initialName: initialName),
+      child: _CategoryFormDialog(
+        editing: editing,
+        initialName: initialName,
+        editsTranslation: editsTranslation,
+      ),
     ),
   );
 }
 
 class _CategoryFormDialog extends ConsumerStatefulWidget {
-  const _CategoryFormDialog({this.editing, required this.initialName});
+  const _CategoryFormDialog({this.editing, required this.initialName, required this.editsTranslation});
   final Category? editing;
   final String initialName;
+  final bool editsTranslation;
 
   @override
   ConsumerState<_CategoryFormDialog> createState() => _CategoryFormDialogState();
@@ -100,7 +109,6 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
       _icon = editing.icon ?? _icon;
       _color = editing.color ?? _color;
     }
-    _nameController.addListener(() => setState(() {}));
   }
 
   @override
@@ -117,16 +125,32 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
     return _packType;
   }
 
+  StarterCategory? _starterFor(List<Category> categories) {
+    final editing = widget.editing;
+    if (editing?.translatedName != null) return null;
+    final name = _nameController.text.trim();
+    if (name == widget.initialName && editing?.starterKey != null) return editing!.starterKey;
+    return StarterCategory.availableFor(name, categories, parentId: _parentId, exceptId: editing?.id);
+  }
+
   /// Why the typed name can't be used, or null. Two categories side by side
   /// with one name can't be told apart in lists and pickers (and a first
   /// sign-in would merge them by name), so the same name on the same level
   /// is refused; under different parents it's fine.
-  String? _nameTaken(List<Category> categories) {
+  String? _nameTaken(List<Category> categories, StarterCategory? starter) {
     final key = nameKey(_nameController.text);
     if (key.isEmpty) return null;
+    final editing = widget.editing;
+    final keys = {
+      key,
+      if (starter != null && (starter != editing?.starterKey || _parentId != editing?.parentId))
+        ...starter.translatedNames.map(nameKey),
+      if (editing?.translatedName case final String translation when _parentId != editing?.parentId)
+        nameKey(widget.editsTranslation ? editing!.name : translation),
+    };
     for (final c in categories) {
-      if (c.id == widget.editing?.id || c.parentId != _parentId) continue;
-      if (!c.recognizedNames.any((name) => nameKey(name) == key)) continue;
+      if (c.id == editing?.id || c.parentId != _parentId) continue;
+      if (!c.recognizedNames.any((name) => keys.contains(nameKey(name)))) continue;
       final l = context.l10n;
       final parent = categories.where((p) => p.id == _parentId).firstOrNull;
       final name = c.localizedName(l);
@@ -136,12 +160,14 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
   }
 
   Future<void> _submit(List<Category> categories) async {
-    final name = capitalizeFirst(_nameController.text.trim());
+    final typedName = _nameController.text.trim();
+    final name = widget.editsTranslation ? typedName : capitalizeFirst(typedName);
+    final starter = _starterFor(categories);
     if (name.isEmpty) {
       setState(() => _error = context.l10n.categoryNameRequired);
       return;
     }
-    if (_nameTaken(categories) != null) return; // already shown under the field
+    if (_nameTaken(categories, starter) != null) return; // already shown under the field
 
     final db = ref.read(databaseProvider);
     final packType = _resolvePackType(categories);
@@ -153,6 +179,7 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
               name: name,
               parentId: Value(_parentId),
               packType: packType,
+              starterKey: Value(starter),
               icon: Value(_icon),
               color: Value(_color),
             ),
@@ -161,7 +188,10 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
     } else {
       await db.updateCategory(
         id: editing.id,
-        name: name == widget.initialName ? null : name,
+        name: widget.editsTranslation || typedName == widget.initialName ? null : name,
+        starterKey: Value(starter),
+        translatedName: Value(widget.editsTranslation ? name : editing.translatedName),
+        translatedNameLanguage: Value(editing.translatedNameLanguage),
         parentId: _parentId,
         packType: packType,
         icon: _icon,
@@ -194,6 +224,9 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
     final categories = ref.watch(categoriesProvider).value ?? const <Category>[];
     final editing = widget.editing;
     final l = context.l10n;
+    final starter = _starterFor(categories);
+    final nameTaken = _nameTaken(categories, starter);
+
     // Editing a category can't offer itself or its own descendants as a new
     // parent — that would create a cycle in the tree.
     final excluded =
@@ -232,9 +265,10 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
                 child: TextField(
                   controller: _nameController,
                   decoration: appFieldDecoration(),
+                  onChanged: (_) => setState(() => _error = null),
                 ),
               ),
-              if (_nameTaken(categories) case final taken?) FieldNote(taken, isError: true),
+              if (nameTaken != null) FieldNote(nameTaken, isError: true),
               const SizedBox(height: 20),
               FieldLabel(
                 l.parentCategory,
@@ -313,7 +347,7 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
                   Expanded(
                     child: FilledButton(
                       onPressed:
-                          _nameController.text.trim().isEmpty || _nameTaken(categories) != null ? null : () => _submit(categories),
+                          _nameController.text.trim().isEmpty || nameTaken != null ? null : () => _submit(categories),
                       style: FilledButton.styleFrom(
                         backgroundColor:
                             _nameController.text.trim().isEmpty ? null : AppColors.accent,

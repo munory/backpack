@@ -40,6 +40,8 @@ List<int> buildGearXlsx({
   final headers = [
     l.name, l.category, l.parentCategory, l.section, l.condition, l.quantity,
     l.colWeightEach(smallUnit), l.colWeightTotal(smallUnit), l.wornColumn,
+    l.fieldDescription, l.fieldConsumable,
+    l.productLink,
   ];
   sheet.appendRow([for (final h in headers) xl.TextCellValue(h)]);
   for (var c = 0; c < headers.length; c++) {
@@ -60,10 +62,13 @@ List<int> buildGearXlsx({
       weight(item.weightGrams),
       weight(item.weightGrams * item.quantity),
       xl.TextCellValue(item.worn ? l.yes : ''),
+      xl.TextCellValue(item.description ?? ''),
+      xl.TextCellValue(item.consumable == true ? l.yes : ''),
+      xl.TextCellValue(item.productLink ?? ''),
     ]);
   }
 
-  const widths = [34.0, 20.0, 22.0, 14.0, 18.0, 10.0, 16.0, 16.0, 10.0];
+  const widths = [34.0, 20.0, 22.0, 14.0, 18.0, 10.0, 16.0, 16.0, 10.0, 34.0, 16.0, 42.0];
   for (var c = 0; c < widths.length; c++) {
     sheet.setColumnWidth(c, widths[c]);
   }

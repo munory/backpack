@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'package:flutter/material.dart';
@@ -7,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'common/l10n.dart';
 import 'common/narrow_screen.dart';
 import 'common/navigation.dart';
+import 'common/product_link.dart';
+import 'common/share_receiver.dart';
 import 'common/theme.dart';
 import 'common/weight_format.dart';
 import 'data/database.dart';
@@ -115,11 +119,50 @@ class _BackpackAppState extends State<BackpackApp> with WidgetsBindingObserver {
 const _wideNavigationWidth = 600.0;
 const _wideNavigationRowWidth = 480.0;
 
-class HomeShell extends ConsumerWidget {
+class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends ConsumerState<HomeShell> {
+  StreamSubscription<SharePayload>? _shareSub;
+
+  @override
+  void initState() {
+    super.initState();
+    final receiver = ref.read(shareReceiverProvider);
+    _shareSub = receiver.stream.listen(_handleShare);
+    unawaited(receiver.start());
+  }
+
+  @override
+  void dispose() {
+    _shareSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _handleShare(SharePayload payload) async {
+    if (!mounted) return;
+    final draft = extractSharedProduct(payload.text, subject: payload.subject);
+    if (draft == null) return;
+    final newId = await Navigator.of(context).push<int>(
+      MaterialPageRoute(
+        builder: (_) => AddItemScreen(
+          initialSharedLink: draft.link.toString(),
+          initialSharedName: draft.title,
+          autoFetchFromLink: true,
+        ),
+      ),
+    );
+    if (!mounted || newId == null) return;
+    ref.read(revealItemProvider.notifier).state = newId;
+    ref.read(currentTabProvider.notifier).state = 1;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final tab = ref.watch(currentTabProvider);
     final l = context.l10n;
     final wideNavigation = MediaQuery.sizeOf(context).width >= _wideNavigationWidth;

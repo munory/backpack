@@ -47,7 +47,7 @@ void main() {
     const csv = 'Item Name,Category,desc,qty,weight,unit,url,price,worn,consumable\n'
         'Tent,Shelter,,1,24,oz,,,,\n'
         'Snacks,Food,,3,100,g,,,,Consumable\n'
-        'Water bottle,Hydration,,1,1,kg,,,,Consumable\n';
+        'Water,Water,,1,1,kg,,,,Consumable\n';
     final table = parseCsv(csv);
     final mapping = guessMapping(table.headers, defaultUnit: MassUnit.g);
     expect(isConfidentGuess(table.headers, mapping), isTrue);
@@ -60,6 +60,7 @@ void main() {
     expect(items[1].packType, PackType.food);
     expect(items[2].weightGrams, 1000);
     expect(items[2].packType, PackType.water);
+    expect(items.map((i) => i.consumable), [false, true, true]);
   });
 
   test('a hand-made Russian sheet: unit from the header, weight with a comma', () {
@@ -115,7 +116,8 @@ void main() {
     const food = Category(uuid: '', updatedAt: 0, id: 3, name: 'Еда', packType: PackType.food);
     const original = [
       Item(uuid: '', updatedAt: 0, worn: false, id: 1, name: 'Коврик, NeoAir', weightGrams: 340, categoryId: 2,
-          condition: ItemCondition.wornOut, quantity: 1),
+          condition: ItemCondition.wornOut, quantity: 1, description: 'Проверить «клапан»,\nвзять ремкомплект',
+          productLink: 'https://example.com/pad?size=m%2Cl', consumable: true),
       Item(uuid: '', updatedAt: 0, worn: false, id: 2, name: 'Батончик', weightGrams: 50, categoryId: 3,
           condition: ItemCondition.newItem, quantity: 4),
       Item(uuid: '', updatedAt: 0, worn: false, id: 3, name: 'Фляга', weightGrams: 120, condition: ItemCondition.needsReplacement,
@@ -131,6 +133,9 @@ void main() {
       expect(items.map((i) => i.condition),
           [ItemCondition.wornOut, ItemCondition.newItem, ItemCondition.needsReplacement]);
       expect(items[2].packType, PackType.water);
+      expect(items[0].description, original[0].description);
+      expect(items.map((item) => item.productLink), [original[0].productLink, null, null]);
+      expect(items.map((item) => item.consumable), [true, false, false]);
     }
 
     test('CSV', () {
@@ -233,5 +238,108 @@ void main() {
     expect(items['Батончик']!.categoryId, isNull);
     expect(items['Батончик']!.packType, PackType.food);
     expect(items['Батончик']!.quantity, 4);
+  });
+
+  test('legacy category suggestions and manual choices agree in preview and import', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final initial = await db.select(db.categories).get();
+    final kitchen = initial.singleWhere((c) => c.starterKey == StarterCategory.kitchen);
+    final clothing = initial.singleWhere((c) => c.starterKey == StarterCategory.clothing);
+    await db.updateCategory(id: kitchen.id, name: 'Кухня', parentId: null, packType: kitchen.packType);
+    await db.addItem(
+      name: 'Котелок',
+      weightGrams: 100,
+      categoryId: kitchen.id,
+      condition: ItemCondition.newItem,
+    );
+    final categories = await db.select(db.categories).get();
+    final existing = await db.select(db.items).get();
+    const incoming = [
+      ImportedItem(name: 'Котелок', weightGrams: 100, categoryName: 'Kitchen'),
+      ImportedItem(name: 'Ложка', weightGrams: 10, categoryName: 'Kitchen'),
+    ];
+    final path = incoming.first.categoryPath!;
+    expect(ImportCategoryMatcher(categories).destination(path)?.id, kitchen.id);
+    expect(countNewCategories(incoming, categories), 0);
+    expect(findDuplicates(incoming, existing: existing, categories: categories), {0});
+
+    final create = {path: createImportCategory};
+    expect(countNewCategories(incoming, categories, categoryChoices: create), 1);
+    expect(findDuplicates(incoming, existing: existing, categories: categories, categoryChoices: create), isEmpty);
+    await importItems(db, [incoming.first], categoryChoices: create);
+    final importedKitchen = (await db.select(db.categories).get()).singleWhere((c) => c.name == 'Kitchen');
+    expect((await db.select(db.items).get()).where((i) => i.categoryId == importedKitchen.id), hasLength(1));
+
+    await importItems(db, [incoming.last], categoryChoices: {path: clothing.id});
+    expect((await db.select(db.items).get()).singleWhere((i) => i.name == 'Ложка').categoryId, clothing.id);
+  });
+
+  test('adding import duplicates reserves distinct copy names in the selected category', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final categories = await db.select(db.categories).get();
+    final kitchen = categories.singleWhere((c) => c.starterKey == StarterCategory.kitchen);
+    for (final name in ['Cup', 'CUP (копия)']) {
+      await db.addItem(
+        name: name,
+        weightGrams: 10,
+        categoryId: kitchen.id,
+        condition: ItemCondition.newItem,
+      );
+    }
+    const incoming = [
+      ImportedItem(name: 'Cup', weightGrams: 10, categoryName: 'Tableware'),
+      ImportedItem(name: 'Cup', weightGrams: 20, categoryName: 'Tableware'),
+      ImportedItem(name: 'Cup (копия 2)', weightGrams: 30, categoryName: 'Tableware'),
+      ImportedItem(name: 'Cup', weightGrams: 40, categoryName: 'Clothing'),
+    ];
+    final choices = {incoming.first.categoryPath!: kitchen.id};
+    final existing = await db.select(db.items).get();
+    final duplicates = findDuplicates(incoming, existing: existing, categories: categories, categoryChoices: choices);
+    final names = importCopyNames(
+      incoming,
+      existing: existing,
+      matcher: ImportCategoryMatcher(categories),
+      duplicates: duplicates,
+      copyWord: 'копия',
+      categoryChoices: choices,
+    );
+    expect(names, {0: 'Cup (копия 3)', 1: 'Cup (копия 4)'});
+
+    expect(await importItems(db, incoming, categoryChoices: choices, copyWord: 'копия'), 4);
+    final saved = (await db.select(db.items).get()).skip(2);
+    expect(saved.map((item) => item.name), ['Cup (копия 3)', 'Cup (копия 4)', 'Cup (копия 2)', 'Cup']);
+    expect(saved.take(3).map((item) => item.categoryId), everyElement(kitchen.id));
+  });
+
+  test('uncategorized rows can be assigned without creating new categories', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final categories = await db.select(db.categories).get();
+    final matcher = ImportCategoryMatcher(categories);
+    final kitchen = categories.singleWhere((c) => c.starterKey == StarterCategory.kitchen);
+    const pot = ImportedItem(name: 'Котелок 900 мл', weightGrams: 172, quantity: 2);
+    const flask = ImportedItem(name: 'Пустая фляга', weightGrams: 35);
+    const mixed = ImportedItem(name: 'Кружка и спальник', weightGrams: 120);
+    expect(matcher.suggestForItem(pot)?.id, kitchen.id);
+    expect(matcher.suggestForItem(flask), isNull);
+    expect(matcher.suggestForItem(mixed), isNull);
+    expect(matcher.suggestForItem(const ImportedItem(
+      name: 'Котелок',
+      weightGrams: 200,
+      packType: PackType.water,
+    )), isNull);
+
+    final assigned = pot.assignToCategory(kitchen.id);
+    expect(countNewCategories([assigned, flask], categories), 0);
+    await importItems(db, [assigned, flask]);
+    expect(await db.select(db.categories).get(), hasLength(categories.length));
+    final items = await db.select(db.items).get();
+    expect(items.first.categoryId, kitchen.id);
+    expect(items.first.quantity, 2);
+    expect(items.last.categoryId, isNull);
+    expect(findDuplicates([pot], existing: items, categories: categories), isEmpty);
+    expect(findDuplicates([assigned], existing: items, categories: categories), {0});
   });
 }

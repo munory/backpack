@@ -15,7 +15,12 @@ import 'helpers/real_fonts.dart';
 void main() {
   setUpAll(loadRealFonts);
 
-  Future<void> showImport(WidgetTester tester, String csv, {required Size size}) async {
+  Future<void> showImport(
+    WidgetTester tester,
+    String csv, {
+    required Size size,
+    Future<void> Function(AppDatabase)? prepare,
+  }) async {
     tester.view.devicePixelRatio = 2;
     tester.view.physicalSize = size * 2;
     tester.view.padding = const FakeViewPadding(bottom: 48);
@@ -27,7 +32,10 @@ void main() {
       container.dispose();
       await db.close();
     });
-    await tester.runAsync(() => db.select(db.appSettings).getSingle());
+    await tester.runAsync(() async {
+      await db.select(db.appSettings).getSingle();
+      await prepare?.call(db);
+    });
 
     final table = parseCsv(csv);
     final mapping = guessMapping(table.headers, defaultUnit: MassUnit.g);
@@ -80,10 +88,12 @@ void main() {
 
     await tester.tap(find.text('Название вещи'));
     await tester.pumpAndSettle();
-    expect(find.text('Название вещи · например, Plate'), findsOneWidget);
-    expect(find.text('Вес за штуку · например, 100'), findsOneWidget);
+    final menu = find.byType(PopupMenuItem<int>);
+    expect(find.descendant(of: menu, matching: find.text('Название вещи')), findsOneWidget);
+    expect(find.descendant(of: menu, matching: find.text('Вес за штуку')), findsOneWidget);
+    expect(find.descendant(of: menu, matching: find.textContaining('Plate')), findsNothing);
     expect(find.text('Item Name'), findsOneWidget);
-    await tester.tap(find.text('Категория · например, Kitchen'));
+    await tester.tap(find.descendant(of: menu, matching: find.text('Категория')));
     await tester.pumpAndSettle();
     expect(find.text('Category · Из файла: Kitchen · Sleeping · Backpack'), findsOneWidget);
   });
@@ -101,6 +111,82 @@ void main() {
 
     expect(find.text('Неразобранное'), findsOneWidget);
     expect(find.text('Импортировать 2 вещи'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('preview shows the suggested category and allows changing the destination', (tester) async {
+    await showImport(tester, 'Item Name,Category,weight,unit\nCup,Kitchen,100,g\n', size: const Size(320, 533));
+    expect(find.text('Kitchen'), findsOneWidget);
+    expect(find.text('В существующую: Кухня'), findsOneWidget);
+    expect(find.textContaining('новая категория'), findsNothing);
+
+    await tester.tap(find.text('В существующую: Кухня'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('В существующую: Рюкзаки'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('В существующую: Рюкзаки'), findsOneWidget);
+    expect(find.text('Импортировать 1 вещь'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('preview displays numbered names when adding copies of existing items', (tester) async {
+    await showImport(
+      tester,
+      'Item Name,Category,weight,unit\nCup,Kitchen,100,g\nCup,Kitchen,200,g\n',
+      size: const Size(384, 824),
+      prepare: (db) async {
+        final categories = await db.select(db.categories).get();
+        final kitchen = categories.singleWhere((c) => c.starterKey == StarterCategory.kitchen);
+        await db.addItem(
+          name: 'Cup',
+          weightGrams: 100,
+          categoryId: kitchen.id,
+          condition: ItemCondition.newItem,
+        );
+      },
+    );
+    expect(find.text('уже есть'), findsNWidgets(2));
+    await tester.tap(find.text('Пропустить их'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Добавить копии'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cup (копия)'), findsOneWidget);
+    expect(find.text('Cup (копия 2)'), findsOneWidget);
+    expect(find.text('Импортировать 2 вещи'), findsOneWidget);
+  });
+
+  testWidgets('preview suggests destinations for uncategorized items and recalculates duplicates', (tester) async {
+    await showImport(
+      tester,
+      'Вещь,Вес,Шт\nКотелок,172,2\nПустая фляга,35,1\n',
+      size: const Size(320, 700),
+      prepare: (db) async {
+        final categories = await db.select(db.categories).get();
+        final kitchen = categories.singleWhere((c) => c.starterKey == StarterCategory.kitchen);
+        await db.addItem(name: 'Котелок', weightGrams: 172, categoryId: kitchen.id, condition: ItemCondition.newItem);
+      },
+    );
+    await tester.tap(find.text('К предпросмотру'));
+    await tester.pumpAndSettle();
+    expect(find.text('Импортировать 2 вещи'), findsOneWidget);
+
+    await tester.tap(find.text('Подобрать категории'));
+    await tester.pumpAndSettle();
+    expect(find.text('Без категории в файле'), findsOneWidget);
+    expect(find.text('Кухня'), findsOneWidget);
+    expect(find.text('Неразобранное'), findsOneWidget);
+    expect(find.text('уже есть'), findsOneWidget);
+    expect(find.text('Импортировать 1 вещь'), findsOneWidget);
+
+    await tester.tap(find.text('Кухня'));
+    await tester.pumpAndSettle();
+    final noCategory = find.descendant(of: find.byType(PopupMenuItem<int>), matching: find.text('Неразобранное'));
+    await tester.tap(noCategory);
+    await tester.pumpAndSettle();
+    expect(find.text('Импортировать 2 вещи'), findsOneWidget);
+    expect(find.text('уже есть'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

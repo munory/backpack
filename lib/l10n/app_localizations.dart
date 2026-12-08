@@ -539,8 +539,122 @@ abstract class AppLocalizations {
   /// No description provided for @baseWeightHint.
   ///
   /// In en, this message translates to:
-  /// **'Gear and pack only — no food, water or what you wear'**
+  /// **'Excludes food, water, consumables, and worn items'**
   String get baseWeightHint;
+
+  /// No description provided for @itemDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description (optional)'**
+  String get itemDescription;
+
+  /// No description provided for @fieldDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get fieldDescription;
+
+  /// No description provided for @addProductLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Add link'**
+  String get addProductLink;
+
+  /// No description provided for @addItemByLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Add from a link'**
+  String get addItemByLink;
+
+  /// No description provided for @campingStoveProductName.
+  ///
+  /// In en, this message translates to:
+  /// **'Camping stove {model}'**
+  String campingStoveProductName(String model);
+
+  /// No description provided for @fillFromProductLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill from link'**
+  String get fillFromProductLink;
+
+  /// No description provided for @loadingProductPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading the page…'**
+  String get loadingProductPage;
+
+  /// No description provided for @productPageFilled.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the suggested details before saving'**
+  String get productPageFilled;
+
+  /// No description provided for @productPageNoWeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the weight manually'**
+  String get productPageNoWeight;
+
+  /// No description provided for @productPageFieldsKept.
+  ///
+  /// In en, this message translates to:
+  /// **'Your current entries were kept'**
+  String get productPageFieldsKept;
+
+  /// No description provided for @productPageUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the details. You can fill in the item manually'**
+  String get productPageUnavailable;
+
+  /// No description provided for @productPageAccessDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'This site limits autofill. Open the product page and enter the details manually'**
+  String get productPageAccessDenied;
+
+  /// No description provided for @productLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Product link'**
+  String get productLink;
+
+  /// No description provided for @openProductLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Open product page'**
+  String get openProductLink;
+
+  /// No description provided for @invalidProductLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a web address starting with https:// or http://'**
+  String get invalidProductLink;
+
+  /// No description provided for @productLinkOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the link'**
+  String get productLinkOpenFailed;
+
+  /// No description provided for @consumableHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Counts toward total pack weight and is excluded from base weight'**
+  String get consumableHint;
+
+  /// No description provided for @weightRoleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Pack weight'**
+  String get weightRoleLabel;
+
+  /// No description provided for @inBackpack.
+  ///
+  /// In en, this message translates to:
+  /// **'In backpack'**
+  String get inBackpack;
 
   /// No description provided for @wornOnYou.
   ///
@@ -854,11 +968,35 @@ abstract class AppLocalizations {
   /// **'This column is empty'**
   String get importColumnEmpty;
 
-  /// No description provided for @importColumnWithExample.
+  /// No description provided for @importCreateCategory.
   ///
   /// In en, this message translates to:
-  /// **'{label} · e.g. {example}'**
-  String importColumnWithExample(String label, String example);
+  /// **'Create new category'**
+  String get importCreateCategory;
+
+  /// No description provided for @importExistingCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Existing: {name}'**
+  String importExistingCategory(String name);
+
+  /// No description provided for @importSuggestCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggest categories'**
+  String get importSuggestCategories;
+
+  /// No description provided for @importWithoutCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'No category in the file'**
+  String get importWithoutCategory;
+
+  /// No description provided for @importItemCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Category for “{name}”'**
+  String importItemCategory(String name);
 
   /// No description provided for @importDescriptionColumn.
   ///
@@ -1643,14 +1781,50 @@ abstract class AppLocalizations {
   /// No description provided for @deleteCategoryTitle.
   ///
   /// In en, this message translates to:
-  /// **'Delete the “{name}” category?'**
+  /// **'Delete “{name}”?'**
   String deleteCategoryTitle(String name);
 
   /// No description provided for @deleteCategoryBody.
   ///
   /// In en, this message translates to:
-  /// **'Its gear stays in your inventory, under Unsorted.'**
+  /// **'Items move to Unsorted.'**
   String get deleteCategoryBody;
+
+  /// No description provided for @deleteCategoryItemCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{items} in this category.'**
+  String deleteCategoryItemCount(String items);
+
+  /// No description provided for @deleteCategoryOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Category only'**
+  String get deleteCategoryOnly;
+
+  /// No description provided for @deleteCategoryAndItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Category and items'**
+  String get deleteCategoryAndItems;
+
+  /// No description provided for @deleteCategoryAndItemsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Items are removed from your inventory and all trips.'**
+  String get deleteCategoryAndItemsBody;
+
+  /// No description provided for @deleteCategoryAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete category'**
+  String get deleteCategoryAction;
+
+  /// No description provided for @deleteCategoryWithItemsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete with items'**
+  String get deleteCategoryWithItemsAction;
 
   /// No description provided for @askBeforeDeletingItems.
   ///

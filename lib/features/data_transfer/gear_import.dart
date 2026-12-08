@@ -5,6 +5,8 @@ import 'package:excel/excel.dart' as xl;
 import 'package:flutter/widgets.dart' show Locale;
 
 import '../../common/l10n.dart';
+import '../../common/product_link.dart';
+import '../../common/text_format.dart' show nameKey, nextCopyName;
 import '../../common/weight_format.dart';
 import '../../data/database.dart';
 
@@ -151,7 +153,7 @@ int _countOutsideQuotes(String line, String ch) {
 
 /// What a column can hold. Only [name] and [weight] are required.
 enum ImportField {
-  name, weight, unit, quantity, category, parentCategory, condition, section, consumable, worn,
+  name, weight, unit, quantity, category, parentCategory, condition, section, consumable, worn, description, productLink,
 }
 
 /// Recognizes a unit however it's written: "g", "гр.", "grams", "кг",
@@ -188,6 +190,8 @@ String _norm(String s) =>
 /// our own exports', and what people tend to type in their own sheets.
 const _synonyms = {
   ImportField.name: ['item name', 'name', 'item', 'название', 'наименование', 'вещь', 'предмет'],
+  ImportField.description: ['desc', 'description', 'notes', 'описание', 'заметки', 'примечание'],
+  ImportField.productLink: ['url', 'link', 'product link', 'ссылка', 'ссылка на товар'],
   ImportField.quantity: ['qty', 'quantity', 'count', 'количество', 'кол-во', 'кол', 'шт'],
   ImportField.unit: ['unit', 'units', 'единица', 'единицы', 'ед', 'ед изм'],
   ImportField.category: ['category', 'категория'],
@@ -219,6 +223,12 @@ ColumnMapping guessMapping(List<String> headers, {required MassUnit defaultUnit}
   MassUnit? headerUnit;
   for (var i = 0; i < headers.length; i++) {
     final (base, unit) = _splitHeaderUnit(headers[i]);
+    // Backpack's CSV distinguishes an explicit mark from LighterPack's
+    // consumable marker for all food and water.
+    if (base == 'item consumable') {
+      columns[ImportField.consumable] = i;
+      continue;
+    }
     final isTotal = base.contains('total') || base.contains('всего');
     final isWeight = !isTotal &&
         (base == 'weight' || base == 'вес' || base == 'масса' ||
@@ -259,9 +269,13 @@ class ImportedItem {
     this.quantity = 1,
     this.categoryName,
     this.parentCategoryName,
+    this.existingCategoryId,
     this.condition = ItemCondition.newItem,
     this.packType,
     this.worn = false,
+    this.description,
+    this.productLink,
+    this.consumable = false,
   });
 
   final String name;
@@ -271,11 +285,34 @@ class ImportedItem {
   final int quantity;
   final String? categoryName;
   final String? parentCategoryName;
+  final int? existingCategoryId;
+  ImportCategoryPath? get categoryPath => categoryName == null
+      ? null
+      : (parent: parentCategoryName, name: categoryName!);
   final ItemCondition condition;
 
-  /// From a section/consumable column; null leaves it to the category.
+  /// Null leaves the section to the category.
   final PackType? packType;
   final bool worn;
+  final String? description;
+  final String? productLink;
+  final bool consumable;
+
+  ImportedItem assignToCategory(int id) {
+    assert(categoryPath == null);
+    return ImportedItem(
+      name: name,
+      weightGrams: weightGrams,
+      quantity: quantity,
+      existingCategoryId: id,
+      condition: condition,
+      packType: packType,
+      worn: worn,
+      description: description,
+      productLink: productLink,
+      consumable: consumable,
+    );
+  }
 }
 
 class ImportResult {
@@ -342,12 +379,11 @@ PackType? _parseSection(String text) {
 bool _isMarked(String text) =>
     text.isNotEmpty && !const {'false', '0', 'no', 'нет'}.contains(_norm(text));
 
-bool _isWater(String text) => RegExp(r'water|вод').hasMatch(text.toLowerCase());
-
 ImportResult parseRows(ImportTable table, ColumnMapping mapping) {
-  String cell(List<String> row, ImportField field) {
+  String cell(List<String> row, ImportField field, {bool trim = true}) {
     final i = mapping.columns[field];
-    return i == null || i >= row.length ? '' : row[i].trim();
+    if (i == null || i >= row.length) return '';
+    return trim ? row[i].trim() : row[i];
   }
 
   final items = <ImportedItem>[];
@@ -372,7 +408,7 @@ ImportResult parseRows(ImportTable table, ColumnMapping mapping) {
     final quantity = int.tryParse(cell(row, ImportField.quantity).split(RegExp(r'[.,]')).first);
     final category = cell(row, ImportField.category);
     final parent = cell(row, ImportField.parentCategory);
-    final isConsumable = _isMarked(cell(row, ImportField.consumable));
+    final description = cell(row, ImportField.description, trim: false);
 
     items.add(ImportedItem(
       name: name,
@@ -382,48 +418,187 @@ ImportResult parseRows(ImportTable table, ColumnMapping mapping) {
       parentCategoryName: parent.isEmpty ? null : parent,
       condition: _parseCondition(cell(row, ImportField.condition)) ?? ItemCondition.newItem,
       packType: _parseSection(cell(row, ImportField.section)) ??
-          // LighterPack only says "consumable" — food or water, then, by
-          // whether the item or its category mentions water.
-          (isConsumable
-              ? (_isWater(name) || _isWater(category) ? PackType.water : PackType.food)
-              : null),
+          _parseSection(category),
       worn: _isMarked(cell(row, ImportField.worn)),
+      description: description.trim().isEmpty ? null : description,
+      productLink: parseProductLink(cell(row, ImportField.productLink))?.toString(),
+      consumable: _isMarked(cell(row, ImportField.consumable)),
     ));
   }
   return ImportResult(items, skippedRows: skipped);
 }
 
-/// Items already in the closet — same name and same category, ignoring
-/// case. Matching on name alone would call two different "Мешок"s in two
-/// categories duplicates.
+typedef ImportCategoryPath = ({String? parent, String name});
+
+/// A choice of zero deliberately keeps the category from the file.
+const createImportCategory = 0;
+
+final _categoryAliases = {
+  for (final starter in StarterCategory.values)
+    starter: {
+      nameKey(starter.label(_ru)),
+      nameKey(starter.label(_en)),
+      if (starter == StarterCategory.packs) 'backpack',
+      if (starter == StarterCategory.sleep) ...['sleeping', 'sleep system'],
+    },
+};
+
+final _itemCategoryHints = [
+  (_categoryAliases[StarterCategory.packs]!, const ['рюкзак', 'backpack', 'rucksack']),
+  (_categoryAliases[StarterCategory.sleep]!, const ['спальник', 'коврик', 'quilt', 'sleeping']),
+  (_categoryAliases[StarterCategory.kitchen]!, const ['горелк', 'котелок', 'котелк', 'кружк', 'stove', 'cookpot', 'mug']),
+  (_categoryAliases[StarterCategory.clothing]!, const ['носк', 'носок', 'дождевик', 'raincoat', 'socks']),
+  (_categoryAliases[StarterCategory.food]!, const ['перекус', 'батончик', 'snack']),
+  (const {'укрытие', 'палатки', 'shelter', 'tents'}, const ['палатк', 'колыш', 'tent', 'peg', 'stake']),
+];
+
+class ImportCategoryMatcher {
+  ImportCategoryMatcher(List<Category> categories)
+      : _categories = categories,
+        byId = {for (final category in categories) category.id: category};
+
+  final List<Category> _categories;
+  final Map<int, Category> byId;
+
+  Category? _find(String name, {int? parentId, bool suggest = true}) {
+    final key = nameKey(name);
+    final candidates = _categories.where((c) => c.parentId == parentId);
+    final exact = candidates.where((c) => nameKey(c.name) == key).firstOrNull;
+    if (exact != null) return exact;
+    final translated = candidates
+        .where((c) => c.recognizedNames.any((n) => nameKey(n) == key))
+        .firstOrNull;
+    if (translated != null || !suggest) return translated;
+
+    final aliases = _categoryAliases.values.where((names) => names.contains(key)).firstOrNull;
+    if (aliases == null) return null;
+    final matches = candidates
+        .where((c) => c.recognizedNames.any((n) => aliases.contains(nameKey(n))))
+        .take(2)
+        .toList();
+    return matches.length == 1 ? matches.single : null;
+  }
+
+  Category? _findUniqueNested(String name) {
+    final key = nameKey(name);
+    final matches = _categories
+        .where((c) => c.parentId != null && c.recognizedNames.any((n) => nameKey(n) == key))
+        .take(2)
+        .toList();
+    return matches.length == 1 ? matches.single : null;
+  }
+
+  Category? parentOf(ImportCategoryPath path) {
+    final name = path.parent;
+    return name == null ? null : _find(name) ?? _findUniqueNested(name);
+  }
+
+  Category? destination(ImportCategoryPath path, {int? choice}) {
+    if (choice != null && choice != createImportCategory) return byId[choice];
+    final parent = parentOf(path);
+    if (path.parent != null && parent == null) return null;
+    final match = _find(path.name, parentId: parent?.id, suggest: choice != createImportCategory);
+    if (match != null || parent != null || choice == createImportCategory) return match;
+
+    // A flat file may name a subcategory without specifying its parent.
+    return _findUniqueNested(path.name);
+  }
+
+  Category? destinationFor(ImportedItem item, Map<ImportCategoryPath, int> choices) {
+    if (item.existingCategoryId case final id?) return byId[id];
+    final path = item.categoryPath;
+    return path == null ? null : destination(path, choice: choices[path]);
+  }
+
+  Category? suggestForItem(ImportedItem item) {
+    if (item.categoryPath != null) return null;
+    final words = nameKey(item.name).split(RegExp(r'[^a-zа-я]+'));
+    final hints = _itemCategoryHints.where(
+      (hint) => words.any((word) => hint.$2.any(word.startsWith)),
+    ).take(2).toList();
+    if (hints.length != 1) return null;
+
+    final aliases = hints.single.$1;
+    final matches = _categories.where((category) =>
+        category.parentId == null &&
+        category.recognizedNames.any((name) => aliases.contains(nameKey(name)))).take(2).toList();
+    if (matches.length != 1) return null;
+    final category = matches.single;
+    return item.packType == null || item.packType == category.packType ? category : null;
+  }
+}
+
+/// An item is a duplicate only in its resolved destination category.
 Set<int> findDuplicates(
   List<ImportedItem> incoming, {
   required List<Item> existing,
   required List<Category> categories,
+  Map<ImportCategoryPath, int> categoryChoices = const {},
 }) {
-  final categoryById = {for (final c in categories) c.id: c};
-  String key(String name, String? category) =>
-      '${_norm(name)}\u0000${_norm(category ?? '')}';
-  final have = {
-    for (final item in existing)
-      for (final name in categoryById[item.categoryId]?.recognizedNames ?? const {''}) key(item.name, name),
-  };
-  return {
-    for (var i = 0; i < incoming.length; i++)
-      if (have.contains(key(incoming[i].name, incoming[i].categoryName))) i,
-  };
+  final matcher = ImportCategoryMatcher(categories);
+  final have = {for (final item in existing) (_norm(item.name), item.categoryId)};
+  final duplicates = <int>{};
+  for (final (index, item) in incoming.indexed) {
+    final category = matcher.destinationFor(item, categoryChoices);
+    if ((item.categoryPath != null || item.existingCategoryId != null) && category == null) continue;
+    if (have.contains((_norm(item.name), category?.id))) duplicates.add(index);
+  }
+  return duplicates;
+}
+
+/// Names assigned to the selected copies, indexed by the original file rows.
+Map<int, String> importCopyNames(
+  List<ImportedItem> incoming, {
+  required List<Item> existing,
+  required ImportCategoryMatcher matcher,
+  required Set<int> duplicates,
+  required String copyWord,
+  Map<ImportCategoryPath, int> categoryChoices = const {},
+}) {
+  if (duplicates.isEmpty) return const {};
+
+  final taken = <int?, List<String>>{};
+  for (final item in existing) {
+    (taken[item.categoryId] ??= []).add(item.name);
+  }
+
+  final destinations = <int, int?>{};
+  for (final (index, item) in incoming.indexed) {
+    final category = matcher.destinationFor(item, categoryChoices);
+    if ((item.categoryPath != null || item.existingCategoryId != null) && category == null) continue;
+    destinations[index] = category?.id;
+    // Reserve ordinary file rows before naming copies, regardless of row order.
+    if (!duplicates.contains(index)) (taken[category?.id] ??= []).add(item.name);
+  }
+
+  final names = <int, String>{};
+  for (final (index, item) in incoming.indexed) {
+    if (!duplicates.contains(index)) continue;
+    final used = taken[destinations[index]] ??= [];
+    final name = nextCopyName(item.name, used, copyWord, normalize: _norm);
+    names[index] = name;
+    used.add(name);
+  }
+  return names;
 }
 
 /// How many categories the import would add that don't exist yet.
-int countNewCategories(List<ImportedItem> incoming, List<Category> categories) {
-  final have = {for (final c in categories) for (final name in c.recognizedNames) _norm(name)};
-  final names = <String>{
-    for (final i in incoming) ...[
-      if (i.categoryName != null) _norm(i.categoryName!),
-      if (i.parentCategoryName != null) _norm(i.parentCategoryName!),
-    ],
-  };
-  return names.difference(have).length;
+int countNewCategories(
+  List<ImportedItem> incoming,
+  List<Category> categories, {
+  Map<ImportCategoryPath, int> categoryChoices = const {},
+}) {
+  final matcher = ImportCategoryMatcher(categories);
+  final missing = <(int?, String?, String)>{};
+  for (final item in incoming) {
+    final path = item.categoryPath;
+    if (path == null || matcher.destination(path, choice: categoryChoices[path]) != null) continue;
+    final parent = matcher.parentOf(path);
+    final newParent = path.parent == null || parent != null ? null : nameKey(path.parent!);
+    if (newParent != null) missing.add((null, null, newParent));
+    missing.add((parent?.id, newParent, nameKey(path.name)));
+  }
+  return missing.length;
 }
 
 // ---------------------------------------------------------------------------
@@ -466,28 +641,46 @@ const _newCategoryColors = ['terracotta', 'sage', 'teal', 'mustard', 'plum', 'sl
 /// (and parent category) that doesn't exist yet — matched by name,
 /// ignoring case — with a guessed icon and the next color in turn.
 /// Returns how many items were added.
-Future<int> importItems(AppDatabase db, List<ImportedItem> items) {
+Future<int> importItems(
+  AppDatabase db,
+  List<ImportedItem> items, {
+  Map<ImportCategoryPath, int> categoryChoices = const {},
+  String? copyWord,
+}) {
   return db.transaction(() async {
     final categories = await db.select(db.categories).get();
+    final matcher = ImportCategoryMatcher(categories);
+    var copyNames = const <int, String>{};
+    if (copyWord != null) {
+      final existing = await db.select(db.items).get();
+      copyNames = importCopyNames(
+        items,
+        existing: existing,
+        matcher: matcher,
+        duplicates: findDuplicates(items, existing: existing, categories: categories, categoryChoices: categoryChoices),
+        copyWord: copyWord,
+        categoryChoices: categoryChoices,
+      );
+    }
+    final paths = items.map((item) => item.categoryPath).nonNulls.toSet();
+    final destinations = {
+      for (final path in paths) path: matcher.destination(path, choice: categoryChoices[path]),
+    };
+    final parents = {for (final path in paths) path: matcher.parentOf(path)};
     var colorIndex = 0;
 
     Future<Category> findOrCreate(String name, {Category? parent, PackType? packType}) async {
-      final key = _norm(name);
-      Category? starterMatch;
+      final key = nameKey(name);
       for (final c in categories) {
-        if (parent != null && c.parentId != parent.id) continue;
-        if (_norm(c.name) == key) return c;
-        if (c.starterKey != null && c.recognizedNames.any((candidate) => _norm(candidate) == key)) {
-          starterMatch ??= c;
-        }
+        if (c.parentId == parent?.id && nameKey(c.name) == key) return c;
       }
-      if (starterMatch != null) return starterMatch;
       // A subcategory always shares its root's section, as everywhere else.
       final type = parent?.packType ?? packType ?? PackType.gear;
       final id = await db.into(db.categories).insert(CategoriesCompanion.insert(
             name: name,
             parentId: Value(parent?.id),
             packType: type,
+            starterKey: Value(StarterCategory.availableFor(name, categories, parentId: parent?.id)),
             icon: Value(_guessIcon(name, type)),
             color: Value(_newCategoryColors[colorIndex++ % _newCategoryColors.length]),
           ));
@@ -496,22 +689,34 @@ Future<int> importItems(AppDatabase db, List<ImportedItem> items) {
       return created;
     }
 
-    for (final item in items) {
+    for (final (index, item) in items.indexed) {
       Category? category;
-      if (item.categoryName != null) {
-        final parent = item.parentCategoryName == null
-            ? null
-            : await findOrCreate(item.parentCategoryName!, packType: item.packType);
-        category = await findOrCreate(item.categoryName!, parent: parent, packType: item.packType);
+      if (item.existingCategoryId case final id?) {
+        category = matcher.byId[id];
+        if (category == null) throw StateError('The selected import category no longer exists');
+      } else if (item.categoryPath case final path?) {
+        category = destinations[path];
+        if (category == null) {
+          final choice = categoryChoices[path];
+          if (choice != null && choice != createImportCategory) {
+            throw StateError('The selected import category no longer exists');
+          }
+          final parent = parents[path] ??
+              (path.parent == null ? null : await findOrCreate(path.parent!, packType: item.packType));
+          category = await findOrCreate(path.name, parent: parent, packType: item.packType);
+        }
       }
       await db.addItem(
-        name: item.name,
+        name: copyNames[index] ?? item.name,
         weightGrams: item.weightGrams,
         categoryId: category?.id,
         condition: item.condition,
         packType: category == null ? item.packType ?? PackType.gear : null,
         quantity: item.quantity,
         worn: item.worn,
+        description: item.description,
+        productLink: item.productLink,
+        consumable: item.consumable,
       );
     }
     return items.length;

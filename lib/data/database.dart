@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
+import '../common/text_format.dart' show nameKey, nextCopyName;
 import '../l10n/app_localizations.dart';
 
 part 'database.g.dart';
@@ -26,6 +27,29 @@ enum StarterCategory {
         food => l.packFood,
         water => l.packWater,
       };
+
+  Iterable<String> get translatedNames => AppLocalizations.supportedLocales.map(
+        (locale) => label(lookupAppLocalizations(locale)),
+      );
+
+  static StarterCategory? availableFor(
+    String name,
+    Iterable<Category> categories, {
+    required int? parentId,
+    int? exceptId,
+  }) {
+    final key = nameKey(name);
+    final starter = values.where((value) => value.translatedNames.any((label) => nameKey(label) == key)).firstOrNull;
+    if (starter == null) return null;
+    final aliases = starter.translatedNames.map(nameKey).toSet();
+    final taken = categories.any((category) =>
+        category.id != exceptId &&
+        category.parentId == parentId &&
+        (category.starterKey == starter ||
+            aliases.contains(nameKey(category.name)) ||
+            aliases.contains(nameKey(category.translatedName ?? ''))));
+    return taken ? null : starter;
+  }
 }
 
 /// Rough condition of a gear item, set when adding it.
@@ -64,6 +88,8 @@ class Categories extends Table with Synced {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get name => text()();
   TextColumn get starterKey => textEnum<StarterCategory>().nullable()();
+  TextColumn get translatedName => text().nullable()();
+  TextColumn get translatedNameLanguage => text().nullable()();
   IntColumn get parentId =>
       integer().nullable().references(Categories, #id)();
 
@@ -109,6 +135,9 @@ class Items extends Table with Synced {
   /// separately. Set on the item itself: what you hike in rarely changes
   /// trip to trip.
   BoolColumn get worn => boolean().withDefault(const Constant(false))();
+  TextColumn get description => text().nullable()();
+  TextColumn get productLink => text().nullable()();
+  BoolColumn get consumable => boolean().nullable()();
 }
 
 /// A single trip/hike — or, before the user has bothered to name one, just
@@ -237,7 +266,7 @@ class AppDatabase extends _$AppDatabase {
   final String seedLanguage;
 
   @override
-  int get schemaVersion => 23;
+  int get schemaVersion => 27;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -341,8 +370,55 @@ class AppDatabase extends _$AppDatabase {
           if (from < 23) {
             await m.addColumn(categories, categories.starterKey);
           }
+          if (from < 24) {
+            await m.addColumn(categories, categories.translatedName);
+            await m.addColumn(categories, categories.translatedNameLanguage);
+          }
+          if (from < 25) {
+            await _enableLegacyStarterNames();
+          }
+          if (from < 26) {
+            await m.addColumn(items, items.description);
+            await m.addColumn(items, items.consumable);
+          }
+          if (from < 27) {
+            await m.addColumn(items, items.productLink);
+          }
         },
       );
+
+  Future<void> _enableLegacyStarterNames() async {
+    final all = await select(categories).get();
+    final updates = <(Category, StarterCategory)>[];
+    for (final category in all) {
+      if (category.starterKey != null || category.translatedName != null) continue;
+      final starter = StarterCategory.availableFor(
+        category.name, all, parentId: category.parentId, exceptId: category.id,
+      );
+      if (starter != null) updates.add((category, starter));
+    }
+    if (updates.isEmpty) return;
+
+    // The automatic backfill changes local display only. Preserve sync
+    // timestamps and queued edits as they were before the upgrade.
+    await transaction(() async {
+      final triggers = await customSelect(
+        "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' "
+        "AND name IN ('categories_touch', 'categories_queue_update')",
+      ).get();
+      for (final trigger in triggers) {
+        await customStatement('DROP TRIGGER ${trigger.read<String>('name')}');
+      }
+      for (final (category, starter) in updates) {
+        await (update(categories)..where((c) => c.id.equals(category.id))).write(
+          CategoriesCompanion(starterKey: Value(starter)),
+        );
+      }
+      for (final trigger in triggers) {
+        await customStatement(trigger.read<String>('sql'));
+      }
+    });
+  }
 
   /// The database's own half of sync bookkeeping, kept out of app code so
   /// no write can forget it:
@@ -511,7 +587,7 @@ class AppDatabase extends _$AppDatabase {
   Future<int> duplicateTrip(Trip trip, {String copyWord = 'копия'}) async {
     final all = await select(trips).get();
     return createTrip(
-      name: _nextCopyName(trip.name, all.map((t) => t.name), copyWord),
+      name: nextCopyName(trip.name, all.map((t) => t.name), copyWord),
       targetWeightGrams: trip.targetWeightGrams,
       startDate: trip.startDate,
       endDate: trip.endDate,
@@ -684,6 +760,9 @@ class AppDatabase extends _$AppDatabase {
     PackType? packType,
     int quantity = 1,
     bool worn = false,
+    String? description,
+    String? productLink,
+    bool consumable = false,
   }) {
     return into(items).insert(
       ItemsCompanion.insert(
@@ -694,6 +773,9 @@ class AppDatabase extends _$AppDatabase {
         packType: Value(packType),
         quantity: Value(quantity),
         worn: Value(worn),
+        description: Value(description),
+        productLink: Value(productLink),
+        consumable: Value(consumable),
       ),
     );
   }
@@ -707,6 +789,9 @@ class AppDatabase extends _$AppDatabase {
     PackType? packType,
     int quantity = 1,
     bool worn = false,
+    Value<String?> description = const Value.absent(),
+    Value<String?> productLink = const Value.absent(),
+    Value<bool?> consumable = const Value.absent(),
   }) {
     return (update(items)..where((i) => i.id.equals(id))).write(
       ItemsCompanion(
@@ -717,6 +802,9 @@ class AppDatabase extends _$AppDatabase {
         packType: Value(packType),
         quantity: Value(quantity),
         worn: Value(worn),
+        description: description,
+        productLink: productLink,
+        consumable: consumable,
       ),
     );
   }
@@ -730,7 +818,7 @@ class AppDatabase extends _$AppDatabase {
   /// quantity for that instead — so callers open it straight into editing.
   Future<Item> duplicateItem(Item item, {String copyWord = 'копия'}) async {
     final siblings = await select(items).get();
-    final newName = _nextCopyName(item.name, siblings.map((s) => s.name), copyWord);
+    final newName = nextCopyName(item.name, siblings.map((s) => s.name), copyWord);
 
     final id = await into(items).insert(
       ItemsCompanion.insert(
@@ -741,6 +829,9 @@ class AppDatabase extends _$AppDatabase {
         packType: Value(item.packType),
         quantity: Value(item.quantity),
         worn: Value(item.worn),
+        description: Value(item.description),
+        productLink: Value(item.productLink),
+        consumable: Value(item.consumable),
       ),
     );
     return (select(items)..where((i) => i.id.equals(id))).getSingle();
@@ -783,6 +874,9 @@ class AppDatabase extends _$AppDatabase {
   Future<void> updateCategory({
     required int id,
     String? name,
+    Value<StarterCategory?> starterKey = const Value.absent(),
+    Value<String?> translatedName = const Value.absent(),
+    Value<String?> translatedNameLanguage = const Value.absent(),
     required int? parentId,
     required PackType packType,
     String? icon,
@@ -791,7 +885,9 @@ class AppDatabase extends _$AppDatabase {
     return (update(categories)..where((c) => c.id.equals(id))).write(
       CategoriesCompanion(
         name: name == null ? const Value.absent() : Value(name),
-        starterKey: name == null ? const Value.absent() : const Value(null),
+        starterKey: starterKey.present || name == null ? starterKey : const Value(null),
+        translatedName: translatedName.present || name == null ? translatedName : const Value(null),
+        translatedNameLanguage: translatedNameLanguage.present || name == null ? translatedNameLanguage : const Value(null),
         parentId: Value(parentId),
         packType: Value(packType),
         icon: Value(icon),
@@ -800,58 +896,39 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  /// Deletes a category. Refuses (returns false, nothing changed) if it has
-  /// subcategories — move or delete those first, rather than silently
-  /// cascading a whole subtree. Items directly in it aren't deleted: they
-  /// fall back to uncategorized, keeping the deleted category's packType so
-  /// they still count in the right section.
-  Future<bool> deleteCategory(int id) async {
-    final hasChildren =
-        await (select(categories)..where((c) => c.parentId.equals(id))).get();
-    if (hasChildren.isNotEmpty) return false;
-
-    final category = await (select(categories)..where((c) => c.id.equals(id))).getSingle();
-    await (update(items)..where((i) => i.categoryId.equals(id))).write(
-      ItemsCompanion(categoryId: const Value(null), packType: Value(category.packType)),
-    );
-    await (delete(categories)..where((c) => c.id.equals(id))).go();
-    return true;
+  Future<int> countCategoryItems(int id) {
+    final count = items.id.count();
+    final query = selectOnly(items)
+      ..addColumns([count])
+      ..where(items.categoryId.equals(id));
+    return query.map((row) => row.read(count)!).getSingle();
   }
-}
 
-/// Removes a trailing "(копия)"/"(копия N)" from a name — repeatedly, so a
-/// name that already carries more than one (from before this was fixed)
-/// still resolves back to its real base name in one pass.
-/// The name for a new copy of [name]: "X (копия)", then "X (копия 2)", and
-/// so on, numbered past every copy of the same base name in [existing].
-/// Strips a "(копия N)" the source already carries first, so copying a
-/// copy doesn't pile up into "(копия) (копия)". Shared by items and trips.
-/// [copyWord] is the current language's "копия"/"copy".
-String _nextCopyName(String name, Iterable<String> existing, String copyWord) {
-  final baseName = _stripCopySuffix(name);
-  final copyPattern = RegExp(
-    '^${RegExp.escape(baseName)} \\(${RegExp.escape(copyWord)}(?: (\\d+))?\\)\$',
-  );
-  var highest = 0;
-  for (final other in existing) {
-    final match = copyPattern.firstMatch(other);
-    if (match == null) continue;
-    final number = match.group(1) == null ? 1 : int.parse(match.group(1)!);
-    if (number > highest) highest = number;
-  }
-  final next = highest + 1;
-  return next == 1 ? '$baseName ($copyWord)' : '$baseName ($copyWord $next)';
-}
+  /// Leaves subtrees intact. Recategorizing items or deleting their trip
+  /// links must succeed together with deleting the category.
+  Future<bool> deleteCategory(int id, {bool withItems = false}) {
+    return transaction(() async {
+      final children =
+          await (select(categories)..where((c) => c.parentId.equals(id))..limit(1)).get();
+      if (children.isNotEmpty) return false;
+      final category = await (select(categories)..where((c) => c.id.equals(id))).getSingleOrNull();
+      if (category == null) return false;
 
-/// Either language's suffix — a copy made in Russian is still a copy after
-/// switching to English.
-String _stripCopySuffix(String name) {
-  final pattern = RegExp(r'\s*\((?:копия|copy)(?: \d+)?\)$');
-  var result = name;
-  while (pattern.hasMatch(result)) {
-    result = result.replaceFirst(pattern, '');
+      if (withItems) {
+        final query = selectOnly(items)
+          ..addColumns([items.id])
+          ..where(items.categoryId.equals(id));
+        final ids = await query.map((row) => row.read(items.id)!).get();
+        if (ids.isNotEmpty) await deleteItems(ids);
+      } else {
+        await (update(items)..where((i) => i.categoryId.equals(id))).write(
+          ItemsCompanion(categoryId: const Value(null), packType: Value(category.packType)),
+        );
+      }
+      await (delete(categories)..where((c) => c.id.equals(id))).go();
+      return true;
+    });
   }
-  return result;
 }
 
 LazyDatabase _openConnection() {

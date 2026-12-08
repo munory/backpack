@@ -8,7 +8,6 @@ import 'app_checkbox.dart';
 import 'category_style.dart';
 import 'item_name.dart';
 import 'l10n.dart';
-import 'narrow_screen.dart';
 import 'reveal_glow.dart';
 import 'selection_bar.dart';
 import 'theme.dart';
@@ -650,10 +649,6 @@ class _ItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final conditionColor = colorForCondition(item.condition);
-    final l = context.l10n;
-    final showWornBadge = item.worn && MediaQuery.sizeOf(context).width < narrowScreenWidth;
-
     // The checkbox and item name are literal siblings in one Row, and the
     // condition line is a second row indented to match — that way Flutter
     // centers checkbox-against-name on its own (same row, same height),
@@ -674,6 +669,28 @@ class _ItemRow extends StatelessWidget {
     final indent = hasLead ? leadWidth + leadGap : 0.0;
     final hasTripPicker =
         onTripQuantityChanged != null && ownedQuantity != null && ownedQuantity! > 1;
+    final titleText = itemNameText(
+      item,
+      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+      showQuantity: !hasTripPicker,
+    );
+    final title = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        ConditionDot(condition: item.condition),
+        const SizedBox(width: 7),
+        Flexible(child: titleText),
+      ],
+    );
+    final quantityPicker = hasTripPicker
+        ? _TripQuantityPicker(
+            value: item.quantity,
+            max: ownedQuantity!,
+            onChanged: (q) => onTripQuantityChanged!(item, q),
+          )
+        : null;
+    final weightColor = item.worn ? AppColors.textSecondary.withValues(alpha: 0.6) : null;
+    final hasWeightIndicators = item.worn || item.consumable == true;
 
     final row = InkWell(
       borderRadius: BorderRadius.circular(8),
@@ -694,7 +711,7 @@ class _ItemRow extends StatelessWidget {
         // the middle of its wider tap area, so on the right the row leaves
         // as much room as shows left of the circle: a selected or just-added
         // row's tint then has even margins on both sides.
-        padding: EdgeInsets.fromLTRB(4, hasLead ? 0 : 4, hasLead ? 4 + (leadWidth - _circleSize) / 2 : 4, 4),
+        padding: EdgeInsets.fromLTRB(4, hasLead ? 2 : 6, hasLead ? 4 + (leadWidth - _circleSize) / 2 : 4, 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -718,84 +735,53 @@ class _ItemRow extends StatelessWidget {
                   ),
                 if (hasLead) const SizedBox(width: leadGap),
                 Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Flexible(
-                        child: itemNameText(
-                          item,
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-                          showQuantity: !hasTripPicker,
+                  child: quantityPicker == null
+                      ? title
+                      : LayoutBuilder(
+                          builder: (context, constraints) {
+                            final picker = IgnorePointer(ignoring: selecting, child: quantityPicker);
+                            final minTitleWidth = MediaQuery.textScalerOf(context).scale(42);
+                            if (constraints.maxWidth < minTitleWidth + 6 + quantityPicker.width(context)) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  title,
+                                  Padding(padding: const EdgeInsets.only(left: 13.5), child: picker),
+                                ],
+                              );
+                            }
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [Flexible(child: title), const SizedBox(width: 6), picker],
+                            );
+                          },
                         ),
-                      ),
-                      if (hasTripPicker) ...[
-                        const SizedBox(width: 6),
-                        IgnorePointer(
-                          ignoring: selecting,
-                          child: _TripQuantityPicker(
-                            value: item.quantity,
-                            max: ownedQuantity!,
-                            onChanged: (q) => onTripQuantityChanged!(item, q),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  formatWeight(context, item.weightGrams * item.quantity),
-                  style: const TextStyle(fontWeight: FontWeight.w500),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    if (hasWeightIndicators) ...[
+                      ItemWeightIndicators(item: item),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(
+                      formatWeight(context, item.weightGrams * item.quantity),
+                      style: TextStyle(fontWeight: FontWeight.w500, color: weightColor),
+                    ),
+                  ],
                 ),
               ],
             ),
-            const SizedBox(height: 2),
-            Padding(
-              padding: EdgeInsets.only(left: indent),
-              child: Row(
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(color: conditionColor, shape: BoxShape.circle),
-                  ),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        text: conditionLabel(l, item.condition),
-                        style: TextStyle(fontSize: 13, color: conditionColor),
-                        children: [
-                          for (final tag in [?packTypeLabel, if (item.worn && !showWornBadge) l.wornTag])
-                            TextSpan(
-                              text: ' · $tag',
-                              style: TextStyle(color: AppColors.textSecondary.withValues(alpha: 0.55)),
-                            ),
-                        ],
-                      ),
-                      maxLines: showWornBadge ? 2 : 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (showWornBadge) ...[
-                    const SizedBox(width: 8),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: AppColors.trackBackground,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        child: Text(
-                          l.wornBadge,
-                          style: TextStyle(color: AppColors.textPrimary, fontSize: 11, fontWeight: FontWeight.w500),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+            if (packTypeLabel != null)
+              Padding(
+                padding: EdgeInsets.only(left: indent + 13.5),
+                child: ItemStatusLine(
+                  item: item,
+                  detail: packTypeLabel,
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -811,7 +797,6 @@ class _ItemRow extends StatelessWidget {
   }
 }
 
-
 /// "2 из 5 ▾" right after an item's name — how many of an owned item go on
 /// this trip. Sits where "(2 шт.)" would, so it clearly belongs to the
 /// item, and keeps the row the same height as every other. Tap → "Беру N".
@@ -822,6 +807,25 @@ class _TripQuantityPicker extends StatelessWidget {
   final int value;
   final int max;
   final ValueChanged<int> onChanged;
+
+  static const _horizontalPadding = 2.0;
+  static const _arrowSize = 16.0;
+
+  TextStyle get _labelStyle => TextStyle(
+        fontSize: 14,
+        color: AppColors.accent,
+        fontWeight: FontWeight.w500,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+
+  double width(BuildContext context) => TextPainter.computeWidth(
+        text: TextSpan(
+          text: context.l10n.nOfM(value, max),
+          style: DefaultTextStyle.of(context).style.merge(_labelStyle),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      ) + 2 * _horizontalPadding + _arrowSize;
 
   Future<void> _open(BuildContext context) async {
     final box = context.findRenderObject()! as RenderBox;
@@ -864,20 +868,17 @@ class _TripQuantityPicker extends StatelessWidget {
       borderRadius: BorderRadius.circular(6),
       onTap: () => _open(context),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+        padding: const EdgeInsets.symmetric(horizontal: _horizontalPadding, vertical: 1),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              context.l10n.nOfM(value, max),
-              style: TextStyle(
-                fontSize: 14,
-                color: AppColors.accent,
-                fontWeight: FontWeight.w500,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            Flexible(
+              child: Text(
+                context.l10n.nOfM(value, max),
+                style: _labelStyle,
               ),
             ),
-            Icon(Icons.expand_more, size: 16, color: AppColors.accent),
+            Icon(Icons.expand_more, size: _arrowSize, color: AppColors.accent),
           ],
         ),
       ),

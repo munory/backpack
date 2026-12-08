@@ -52,15 +52,20 @@ void main() {
     await settle(tester);
   }
 
-  Future<void> openCategorySheet(WidgetTester tester) async {
+  Future<void> openCategorySheet(
+    WidgetTester tester, {
+    Category? editing,
+    Locale locale = const Locale('ru'),
+  }) async {
     await pump(
       tester,
       Scaffold(
         body: Builder(
           builder: (context) =>
-              TextButton(onPressed: () => showCategoryFormSheet(context), child: const Text('open')),
+              TextButton(onPressed: () => showCategoryFormSheet(context, editing: editing), child: const Text('open')),
         ),
       ),
+      locale: locale,
     );
     await tester.tap(find.text('open'));
     await settle(tester);
@@ -149,6 +154,61 @@ void main() {
     final renamed = (await tester.runAsync(byId.getSingle))!;
     expect(renamed.starterKey, isNull);
     expect(renamed.localizedName(lookupAppLocalizations(const Locale('ru'))), 'Camp kitchen');
+  });
+
+  testWidgets('a standard category gets the system label automatically', (tester) async {
+    final category = (await tester.runAsync(() async {
+      final query = db.select(db.categories)..where((c) => c.name.equals('Кухня'));
+      final seeded = await query.getSingle();
+      await db.updateCategory(id: seeded.id, name: seeded.name, parentId: null, packType: seeded.packType);
+      await db.addItem(name: 'Котелок', weightGrams: 172, categoryId: seeded.id, condition: ItemCondition.newItem);
+      return query.getSingle();
+    }))!;
+    await openCategorySheet(tester, editing: category);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byType(SwitchListTile), findsNothing);
+    final save = find.widgetWithText(FilledButton, 'Сохранить');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await settle(tester);
+
+    final updated = (await tester.runAsync(
+      () => (db.select(db.categories)..where((c) => c.id.equals(category.id))).getSingle(),
+    ))!;
+    expect(updated.starterKey, StarterCategory.kitchen);
+    expect(updated.localizedName(lookupAppLocalizations(const Locale('en'))), 'Kitchen');
+    final item = (await tester.runAsync(() => db.select(db.items).getSingle()))!;
+    expect(item.categoryId, updated.id);
+  });
+
+  testWidgets('an existing translation can be edited in the only name field', (tester) async {
+    final category = (await tester.runAsync(() async {
+      final id = await db.into(db.categories).insert(CategoriesCompanion.insert(
+        name: 'Зимняя кухня',
+        packType: PackType.gear,
+        translatedName: const Value('Winter kitchen'),
+        translatedNameLanguage: const Value('en'),
+      ));
+      return (db.select(db.categories)..where((c) => c.id.equals(id))).getSingle();
+    }))!;
+
+    await openCategorySheet(tester, editing: category, locale: const Locale('en'));
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('Winter kitchen'), findsOneWidget);
+    expect(find.text('Зимняя кухня'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'Camp kitchen');
+    final save = find.widgetWithText(FilledButton, 'Save');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await settle(tester);
+
+    final edited = (await tester.runAsync(
+      () => (db.select(db.categories)..where((c) => c.id.equals(category.id))).getSingle(),
+    ))!;
+    expect(edited.name, 'Зимняя кухня');
+    expect(edited.translatedName, 'Camp kitchen');
+    expect(edited.localizedName(lookupAppLocalizations(const Locale('ru'))), 'Зимняя кухня');
+    expect(edited.localizedName(lookupAppLocalizations(const Locale('en'))), 'Camp kitchen');
   });
 
   testWidgets('changing the app language renames starters live alongside custom names', (tester) async {

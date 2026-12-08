@@ -117,11 +117,13 @@ void main() {
     final items = await old.select(old.items).get();
     expect(items.map((i) => i.name), ['Горелка', 'Котелок']);
     expect(items.map((i) => i.condition), [ItemCondition.newItem, ItemCondition.wornOut]);
+    expect(items.map((i) => (i.description, i.consumable)), [(null, null), (null, null)]);
+    expect(items.map((i) => i.productLink), [null, null]);
     expect(items.every((i) => i.uuid.length == 36 && i.updatedAt > 0), isTrue);
     expect(items.map((i) => i.uuid).toSet(), hasLength(2));
     final kitchen = await old.select(old.categories).getSingle();
     expect(kitchen.uuid, hasLength(36));
-    expect(kitchen.starterKey, isNull);
+    expect(kitchen.starterKey, StarterCategory.kitchen);
     final trip = await old.select(old.trips).getSingle();
     expect(trip.uuid, hasLength(36));
     expect((await old.select(old.tripItems).getSingle()).inBag, isTrue);
@@ -135,17 +137,30 @@ void main() {
     );
   });
 
-  test('schema 23 keeps the names and links of categories from schema 22', () async {
+  test('upgrading categories from schema 22 keeps names and links', () async {
     final old = AppDatabase.forTesting(NativeDatabase.memory(setup: (raw) {
       raw.execute('''
         CREATE TABLE categories (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
           name TEXT NOT NULL, parent_id INTEGER NULL REFERENCES categories(id),
           pack_type INTEGER NOT NULL, icon TEXT NULL, color TEXT NULL,
           uuid TEXT NOT NULL, updated_at INTEGER NOT NULL);
+        CREATE TABLE items (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL, weight_grams INTEGER NOT NULL, category_id INTEGER NULL,
+          condition INTEGER NOT NULL, pack_type INTEGER NULL,
+          quantity INTEGER NOT NULL DEFAULT 1, worn INTEGER NOT NULL DEFAULT 0,
+          uuid TEXT NOT NULL, updated_at INTEGER NOT NULL);
         INSERT INTO categories (id, name, pack_type, uuid, updated_at)
           VALUES (1, 'Kitchen', 1, 'starter-from-before', 42);
         INSERT INTO categories (id, name, parent_id, pack_type, uuid, updated_at)
           VALUES (2, 'Stoves', 1, 1, 'custom', 43);
+        INSERT INTO categories (id, name, pack_type, uuid, updated_at)
+          VALUES (3, 'Packs', 1, 'packs-en', 44), (4, 'Рюкзаки', 1, 'packs-ru', 45);
+        CREATE TABLE category_update_log (id INTEGER NOT NULL);
+        CREATE TRIGGER categories_queue_update AFTER UPDATE ON categories
+          BEGIN INSERT INTO category_update_log VALUES (NEW.id); END;
+        CREATE TRIGGER categories_touch AFTER UPDATE ON categories
+          WHEN NEW.updated_at = OLD.updated_at
+          BEGIN UPDATE categories SET updated_at = OLD.updated_at + 1 WHERE id = NEW.id; END;
         PRAGMA user_version = 22;
       ''');
     }));
@@ -153,8 +168,20 @@ void main() {
 
     final categories = await (old.select(old.categories)..orderBy([(c) => OrderingTerm.asc(c.id)])).get();
     expect(categories.map((c) => (c.name, c.starterKey, c.parentId, c.updatedAt)), [
-      ('Kitchen', null, null, 42),
+      ('Kitchen', StarterCategory.kitchen, null, 42),
       ('Stoves', null, 1, 43),
+      ('Packs', null, null, 44),
+      ('Рюкзаки', null, null, 45),
     ]);
+    expect(categories.map((c) => (c.translatedName, c.translatedNameLanguage)), [
+      (null, null),
+      (null, null),
+      (null, null),
+      (null, null),
+    ]);
+    expect(await old.customSelect('SELECT id FROM category_update_log').get(), isEmpty);
+    await old.updateCategory(id: 1, parentId: null, packType: PackType.gear, color: 'sage');
+    expect(await old.customSelect('SELECT id FROM category_update_log').get(), isNotEmpty);
+    expect((await (old.select(old.categories)..where((c) => c.id.equals(1))).getSingle()).updatedAt, 43);
   });
 }

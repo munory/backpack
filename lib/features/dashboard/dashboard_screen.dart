@@ -6,6 +6,7 @@ import '../../common/category_form_sheet.dart';
 import '../../common/dialog_buttons.dart';
 import '../../common/empty_state.dart';
 import '../../common/input_decoration.dart';
+import '../../common/item_details_sheet.dart';
 import '../../common/l10n.dart';
 import '../../common/navigation.dart';
 import '../../common/text_format.dart';
@@ -154,7 +155,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     // Everything except food/water — the number ultralight folks actually
     // compare trip to trip, since food and water get eaten/drunk and don't
     // reflect what your gear itself weighs.
-    final baseWeightGrams = totalGrams - (byType[PackType.food] ?? 0) - (byType[PackType.water] ?? 0);
+    final baseWeightGrams = ref.watch(baseWeightProvider);
 
     final list = SafeArea(
       bottom: false,
@@ -252,9 +253,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       ref.watch(categoriesProvider).value ?? const [],
                       itemsAsync.value ?? const [],
                     ),
-              onEditItem: (item) => Navigator.of(
-                context,
-              ).push(MaterialPageRoute(builder: (_) => AddItemScreen(editing: closetById[item.id] ?? item))),
+              onEditItem: (item) {
+                final categories = ref.read(categoriesProvider).value ?? const <Category>[];
+                final catName = item.categoryId == null
+                    ? l.uncategorized
+                    : categories.where((c) => c.id == item.categoryId).firstOrNull?.localizedName(l);
+                final closetItem = closetById[item.id] ?? item;
+                showItemDetailsSheet(
+                  context,
+                  item: item,
+                  categoryName: catName,
+                  onEdit: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => AddItemScreen(editing: closetItem)),
+                  ),
+                );
+              },
               selectedItemIds: _selected,
               onToggleSelected: _toggleSelected,
               ownedQuantities: {for (final e in closetById.entries) e.key: e.value.quantity},

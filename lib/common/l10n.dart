@@ -48,12 +48,13 @@ String packTypeLabel(AppLocalizations l, PackType t) => switch (t) {
 String tripName(AppLocalizations l, Trip t) => t.isDraft ? l.draft : t.name;
 
 extension CategoryLocalization on Category {
-  String localizedName(AppLocalizations l) => starterKey?.label(l) ?? name;
+  String localizedName(AppLocalizations l) =>
+      starterKey?.label(l) ?? (translatedNameLanguage == l.localeName ? translatedName : null) ?? name;
 
   /// Both translations can refer to the same starter in a form or import.
   Set<String> get recognizedNames => {
         name,
-        if (starterKey case final starter?)
-          for (final locale in AppLocalizations.supportedLocales) starter.label(lookupAppLocalizations(locale)),
+        ...?starterKey?.translatedNames,
+        ?translatedName,
       };
 }

@@ -326,8 +326,10 @@ class SyncEngine {
       final previous = local[w['uuid']];
       await (_db.update(_db.categories)..where((c) => c.uuid.equals(w['uuid'] as String))).write(CategoriesCompanion(
         name: Value(name),
-        // The starter label is local. A rename from the cloud takes precedence.
+        // Local translations belong to the original name.
         starterKey: previous?.name == name ? const Value.absent() : const Value(null),
+        translatedName: previous?.name == name ? const Value.absent() : const Value(null),
+        translatedNameLanguage: previous?.name == name ? const Value.absent() : const Value(null),
         parentId: Value(ids[w['parentUuid']]),
         packType: Value(Wire.enumOf(PackType.values, w['packType'], PackType.gear)),
         icon: Value(w['icon'] as String?),

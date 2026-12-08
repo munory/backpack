@@ -264,7 +264,70 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get baseWeightHint =>
-      'Gear and pack only — no food, water or what you wear';
+      'Excludes food, water, consumables, and worn items';
+
+  @override
+  String get itemDescription => 'Description (optional)';
+
+  @override
+  String get fieldDescription => 'Description';
+
+  @override
+  String get addProductLink => 'Add link';
+
+  @override
+  String get addItemByLink => 'Add from a link';
+
+  @override
+  String campingStoveProductName(String model) {
+    return 'Camping stove $model';
+  }
+
+  @override
+  String get fillFromProductLink => 'Fill from link';
+
+  @override
+  String get loadingProductPage => 'Reading the page…';
+
+  @override
+  String get productPageFilled => 'Check the suggested details before saving';
+
+  @override
+  String get productPageNoWeight => 'Enter the weight manually';
+
+  @override
+  String get productPageFieldsKept => 'Your current entries were kept';
+
+  @override
+  String get productPageUnavailable =>
+      'Could not read the details. You can fill in the item manually';
+
+  @override
+  String get productPageAccessDenied =>
+      'This site limits autofill. Open the product page and enter the details manually';
+
+  @override
+  String get productLink => 'Product link';
+
+  @override
+  String get openProductLink => 'Open product page';
+
+  @override
+  String get invalidProductLink =>
+      'Enter a web address starting with https:// or http://';
+
+  @override
+  String get productLinkOpenFailed => 'Could not open the link';
+
+  @override
+  String get consumableHint =>
+      'Counts toward total pack weight and is excluded from base weight';
+
+  @override
+  String get weightRoleLabel => 'Pack weight';
+
+  @override
+  String get inBackpack => 'In backpack';
 
   @override
   String wornOnYou(String weight) {
@@ -457,8 +520,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importColumnEmpty => 'This column is empty';
 
   @override
-  String importColumnWithExample(String label, String example) {
-    return '$label · e.g. $example';
+  String get importCreateCategory => 'Create new category';
+
+  @override
+  String importExistingCategory(String name) {
+    return 'Existing: $name';
+  }
+
+  @override
+  String get importSuggestCategories => 'Suggest categories';
+
+  @override
+  String get importWithoutCategory => 'No category in the file';
+
+  @override
+  String importItemCategory(String name) {
+    return 'Category for “$name”';
   }
 
   @override
@@ -937,12 +1014,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String deleteCategoryTitle(String name) {
-    return 'Delete the “$name” category?';
+    return 'Delete “$name”?';
   }
 
   @override
-  String get deleteCategoryBody =>
-      'Its gear stays in your inventory, under Unsorted.';
+  String get deleteCategoryBody => 'Items move to Unsorted.';
+
+  @override
+  String deleteCategoryItemCount(String items) {
+    return '$items in this category.';
+  }
+
+  @override
+  String get deleteCategoryOnly => 'Category only';
+
+  @override
+  String get deleteCategoryAndItems => 'Category and items';
+
+  @override
+  String get deleteCategoryAndItemsBody =>
+      'Items are removed from your inventory and all trips.';
+
+  @override
+  String get deleteCategoryAction => 'Delete category';
+
+  @override
+  String get deleteCategoryWithItemsAction => 'Delete with items';
 
   @override
   String get askBeforeDeletingItems => 'Ask before deleting an item';

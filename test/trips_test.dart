@@ -199,6 +199,42 @@ void main() {
     expect(summary.itemCount, 2);
   });
 
+  test('base weight excludes marked gear, food, water and worn items once', () async {
+    final pack = await addGear('Рюкзак');
+    final fuel = await db.addItem(
+      name: 'Газ', weightGrams: 80, quantity: 2, consumable: true,
+      description: 'Резьбовой баллон', condition: ItemCondition.newItem,
+    );
+    final food = await db.addItem(
+      name: 'Батончик', weightGrams: 50, consumable: true,
+      packType: PackType.food, condition: ItemCondition.newItem,
+    );
+    final water = await db.addItem(
+      name: 'Вода', weightGrams: 500,
+      packType: PackType.water, condition: ItemCondition.newItem,
+    );
+    final worn = await db.addItem(
+      name: 'Куртка', weightGrams: 200, worn: true,
+      condition: ItemCondition.newItem,
+    );
+    for (final id in [pack, fuel, food, water, worn]) {
+      await db.setItemPacked(id, true);
+    }
+
+    final container = ProviderContainer(overrides: [databaseProvider.overrideWithValue(db)]);
+    addTearDown(container.dispose);
+    container.listen(activeTripItemsProvider, (_, _) {});
+    await container.read(activeTripProvider.future);
+    while ((container.read(activeTripItemsProvider).value ?? const []).length < 5) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(container.read(totalWeightProvider), 810);
+    expect(container.read(baseWeightProvider), 100);
+    final original = await (db.select(db.items)..where((item) => item.id.equals(fuel))).getSingle();
+    final copy = await db.duplicateItem(original);
+    expect((copy.description, copy.consumable), ('Резьбовой баллон', true));
+  });
+
   test('trip quantity defaults to all owned and never exceeds what is owned', () {
     const item = Item(uuid: '', updatedAt: 0, worn: false,
       id: 1,

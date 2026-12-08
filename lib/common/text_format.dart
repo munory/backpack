@@ -52,3 +52,30 @@ String? formatTripDates(
 /// extra spaces and ё/е don't make a name different ("кухня " is "Кухня").
 String nameKey(String name) =>
     name.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase().replaceAll('ё', 'е');
+
+/// Numbers copies in the current language, keeping the source spelling and
+/// stripping any old copy suffixes so they do not accumulate.
+String nextCopyName(
+  String name,
+  Iterable<String> existing,
+  String copyWord, {
+  String Function(String)? normalize,
+}) {
+  final suffix = RegExp(r'\s*\((?:копия|copy)(?: \d+)?\)$');
+  var baseName = name;
+  while (suffix.hasMatch(baseName)) {
+    baseName = baseName.replaceFirst(suffix, '');
+  }
+  final pattern = RegExp(
+    '^${RegExp.escape(normalize?.call(baseName) ?? baseName)} \\(${RegExp.escape(copyWord)}(?: (\\d+))?\\)\$',
+  );
+  var highest = 0;
+  for (final other in existing) {
+    final match = pattern.firstMatch(normalize?.call(other) ?? other);
+    if (match == null) continue;
+    final number = match.group(1) == null ? 1 : int.parse(match.group(1)!);
+    if (number > highest) highest = number;
+  }
+  final next = highest + 1;
+  return next == 1 ? '$baseName ($copyWord)' : '$baseName ($copyWord $next)';
+}

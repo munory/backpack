@@ -62,6 +62,28 @@ class $CategoriesTable extends Categories
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   ).withConverter<StarterCategory?>($CategoriesTable.$converterstarterKeyn);
+  static const VerificationMeta _translatedNameMeta = const VerificationMeta(
+    'translatedName',
+  );
+  @override
+  late final GeneratedColumn<String> translatedName = GeneratedColumn<String>(
+    'translated_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _translatedNameLanguageMeta =
+      const VerificationMeta('translatedNameLanguage');
+  @override
+  late final GeneratedColumn<String> translatedNameLanguage =
+      GeneratedColumn<String>(
+        'translated_name_language',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _parentIdMeta = const VerificationMeta(
     'parentId',
   );
@@ -110,6 +132,8 @@ class $CategoriesTable extends Categories
     id,
     name,
     starterKey,
+    translatedName,
+    translatedNameLanguage,
     parentId,
     packType,
     icon,
@@ -149,6 +173,24 @@ class $CategoriesTable extends Categories
       );
     } else if (isInserting) {
       context.missing(_nameMeta);
+    }
+    if (data.containsKey('translated_name')) {
+      context.handle(
+        _translatedNameMeta,
+        translatedName.isAcceptableOrUnknown(
+          data['translated_name']!,
+          _translatedNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('translated_name_language')) {
+      context.handle(
+        _translatedNameLanguageMeta,
+        translatedNameLanguage.isAcceptableOrUnknown(
+          data['translated_name_language']!,
+          _translatedNameLanguageMeta,
+        ),
+      );
     }
     if (data.containsKey('parent_id')) {
       context.handle(
@@ -199,6 +241,14 @@ class $CategoriesTable extends Categories
           data['${effectivePrefix}starter_key'],
         ),
       ),
+      translatedName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}translated_name'],
+      ),
+      translatedNameLanguage: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}translated_name_language'],
+      ),
       parentId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}parent_id'],
@@ -241,6 +291,8 @@ class Category extends DataClass implements Insertable<Category> {
   final int id;
   final String name;
   final StarterCategory? starterKey;
+  final String? translatedName;
+  final String? translatedNameLanguage;
   final int? parentId;
 
   /// Denormalized on every row (inherited from the root category at creation
@@ -259,6 +311,8 @@ class Category extends DataClass implements Insertable<Category> {
     required this.id,
     required this.name,
     this.starterKey,
+    this.translatedName,
+    this.translatedNameLanguage,
     this.parentId,
     required this.packType,
     this.icon,
@@ -274,6 +328,14 @@ class Category extends DataClass implements Insertable<Category> {
     if (!nullToAbsent || starterKey != null) {
       map['starter_key'] = Variable<String>(
         $CategoriesTable.$converterstarterKeyn.toSql(starterKey),
+      );
+    }
+    if (!nullToAbsent || translatedName != null) {
+      map['translated_name'] = Variable<String>(translatedName);
+    }
+    if (!nullToAbsent || translatedNameLanguage != null) {
+      map['translated_name_language'] = Variable<String>(
+        translatedNameLanguage,
       );
     }
     if (!nullToAbsent || parentId != null) {
@@ -302,6 +364,12 @@ class Category extends DataClass implements Insertable<Category> {
       starterKey: starterKey == null && nullToAbsent
           ? const Value.absent()
           : Value(starterKey),
+      translatedName: translatedName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(translatedName),
+      translatedNameLanguage: translatedNameLanguage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(translatedNameLanguage),
       parentId: parentId == null && nullToAbsent
           ? const Value.absent()
           : Value(parentId),
@@ -326,6 +394,10 @@ class Category extends DataClass implements Insertable<Category> {
       starterKey: $CategoriesTable.$converterstarterKeyn.fromJson(
         serializer.fromJson<String?>(json['starterKey']),
       ),
+      translatedName: serializer.fromJson<String?>(json['translatedName']),
+      translatedNameLanguage: serializer.fromJson<String?>(
+        json['translatedNameLanguage'],
+      ),
       parentId: serializer.fromJson<int?>(json['parentId']),
       packType: $CategoriesTable.$converterpackType.fromJson(
         serializer.fromJson<int>(json['packType']),
@@ -345,6 +417,10 @@ class Category extends DataClass implements Insertable<Category> {
       'starterKey': serializer.toJson<String?>(
         $CategoriesTable.$converterstarterKeyn.toJson(starterKey),
       ),
+      'translatedName': serializer.toJson<String?>(translatedName),
+      'translatedNameLanguage': serializer.toJson<String?>(
+        translatedNameLanguage,
+      ),
       'parentId': serializer.toJson<int?>(parentId),
       'packType': serializer.toJson<int>(
         $CategoriesTable.$converterpackType.toJson(packType),
@@ -360,6 +436,8 @@ class Category extends DataClass implements Insertable<Category> {
     int? id,
     String? name,
     Value<StarterCategory?> starterKey = const Value.absent(),
+    Value<String?> translatedName = const Value.absent(),
+    Value<String?> translatedNameLanguage = const Value.absent(),
     Value<int?> parentId = const Value.absent(),
     PackType? packType,
     Value<String?> icon = const Value.absent(),
@@ -370,6 +448,12 @@ class Category extends DataClass implements Insertable<Category> {
     id: id ?? this.id,
     name: name ?? this.name,
     starterKey: starterKey.present ? starterKey.value : this.starterKey,
+    translatedName: translatedName.present
+        ? translatedName.value
+        : this.translatedName,
+    translatedNameLanguage: translatedNameLanguage.present
+        ? translatedNameLanguage.value
+        : this.translatedNameLanguage,
     parentId: parentId.present ? parentId.value : this.parentId,
     packType: packType ?? this.packType,
     icon: icon.present ? icon.value : this.icon,
@@ -384,6 +468,12 @@ class Category extends DataClass implements Insertable<Category> {
       starterKey: data.starterKey.present
           ? data.starterKey.value
           : this.starterKey,
+      translatedName: data.translatedName.present
+          ? data.translatedName.value
+          : this.translatedName,
+      translatedNameLanguage: data.translatedNameLanguage.present
+          ? data.translatedNameLanguage.value
+          : this.translatedNameLanguage,
       parentId: data.parentId.present ? data.parentId.value : this.parentId,
       packType: data.packType.present ? data.packType.value : this.packType,
       icon: data.icon.present ? data.icon.value : this.icon,
@@ -399,6 +489,8 @@ class Category extends DataClass implements Insertable<Category> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('starterKey: $starterKey, ')
+          ..write('translatedName: $translatedName, ')
+          ..write('translatedNameLanguage: $translatedNameLanguage, ')
           ..write('parentId: $parentId, ')
           ..write('packType: $packType, ')
           ..write('icon: $icon, ')
@@ -414,6 +506,8 @@ class Category extends DataClass implements Insertable<Category> {
     id,
     name,
     starterKey,
+    translatedName,
+    translatedNameLanguage,
     parentId,
     packType,
     icon,
@@ -428,6 +522,8 @@ class Category extends DataClass implements Insertable<Category> {
           other.id == this.id &&
           other.name == this.name &&
           other.starterKey == this.starterKey &&
+          other.translatedName == this.translatedName &&
+          other.translatedNameLanguage == this.translatedNameLanguage &&
           other.parentId == this.parentId &&
           other.packType == this.packType &&
           other.icon == this.icon &&
@@ -440,6 +536,8 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
   final Value<int> id;
   final Value<String> name;
   final Value<StarterCategory?> starterKey;
+  final Value<String?> translatedName;
+  final Value<String?> translatedNameLanguage;
   final Value<int?> parentId;
   final Value<PackType> packType;
   final Value<String?> icon;
@@ -450,6 +548,8 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.starterKey = const Value.absent(),
+    this.translatedName = const Value.absent(),
+    this.translatedNameLanguage = const Value.absent(),
     this.parentId = const Value.absent(),
     this.packType = const Value.absent(),
     this.icon = const Value.absent(),
@@ -461,6 +561,8 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     this.id = const Value.absent(),
     required String name,
     this.starterKey = const Value.absent(),
+    this.translatedName = const Value.absent(),
+    this.translatedNameLanguage = const Value.absent(),
     this.parentId = const Value.absent(),
     required PackType packType,
     this.icon = const Value.absent(),
@@ -473,6 +575,8 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     Expression<int>? id,
     Expression<String>? name,
     Expression<String>? starterKey,
+    Expression<String>? translatedName,
+    Expression<String>? translatedNameLanguage,
     Expression<int>? parentId,
     Expression<int>? packType,
     Expression<String>? icon,
@@ -484,6 +588,9 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
       if (id != null) 'id': id,
       if (name != null) 'name': name,
       if (starterKey != null) 'starter_key': starterKey,
+      if (translatedName != null) 'translated_name': translatedName,
+      if (translatedNameLanguage != null)
+        'translated_name_language': translatedNameLanguage,
       if (parentId != null) 'parent_id': parentId,
       if (packType != null) 'pack_type': packType,
       if (icon != null) 'icon': icon,
@@ -497,6 +604,8 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     Value<int>? id,
     Value<String>? name,
     Value<StarterCategory?>? starterKey,
+    Value<String?>? translatedName,
+    Value<String?>? translatedNameLanguage,
     Value<int?>? parentId,
     Value<PackType>? packType,
     Value<String?>? icon,
@@ -508,6 +617,9 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
       id: id ?? this.id,
       name: name ?? this.name,
       starterKey: starterKey ?? this.starterKey,
+      translatedName: translatedName ?? this.translatedName,
+      translatedNameLanguage:
+          translatedNameLanguage ?? this.translatedNameLanguage,
       parentId: parentId ?? this.parentId,
       packType: packType ?? this.packType,
       icon: icon ?? this.icon,
@@ -535,6 +647,14 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
         $CategoriesTable.$converterstarterKeyn.toSql(starterKey.value),
       );
     }
+    if (translatedName.present) {
+      map['translated_name'] = Variable<String>(translatedName.value);
+    }
+    if (translatedNameLanguage.present) {
+      map['translated_name_language'] = Variable<String>(
+        translatedNameLanguage.value,
+      );
+    }
     if (parentId.present) {
       map['parent_id'] = Variable<int>(parentId.value);
     }
@@ -560,6 +680,8 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('starterKey: $starterKey, ')
+          ..write('translatedName: $translatedName, ')
+          ..write('translatedNameLanguage: $translatedNameLanguage, ')
           ..write('parentId: $parentId, ')
           ..write('packType: $packType, ')
           ..write('icon: $icon, ')
@@ -686,6 +808,42 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, Item> {
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _productLinkMeta = const VerificationMeta(
+    'productLink',
+  );
+  @override
+  late final GeneratedColumn<String> productLink = GeneratedColumn<String>(
+    'product_link',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _consumableMeta = const VerificationMeta(
+    'consumable',
+  );
+  @override
+  late final GeneratedColumn<bool> consumable = GeneratedColumn<bool>(
+    'consumable',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("consumable" IN (0, 1))',
+    ),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     uuid,
@@ -698,6 +856,9 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, Item> {
     packType,
     quantity,
     worn,
+    description,
+    productLink,
+    consumable,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -763,6 +924,30 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, Item> {
         worn.isAcceptableOrUnknown(data['worn']!, _wornMeta),
       );
     }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('product_link')) {
+      context.handle(
+        _productLinkMeta,
+        productLink.isAcceptableOrUnknown(
+          data['product_link']!,
+          _productLinkMeta,
+        ),
+      );
+    }
+    if (data.containsKey('consumable')) {
+      context.handle(
+        _consumableMeta,
+        consumable.isAcceptableOrUnknown(data['consumable']!, _consumableMeta),
+      );
+    }
     return context;
   }
 
@@ -816,6 +1001,18 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, Item> {
         DriftSqlType.bool,
         data['${effectivePrefix}worn'],
       )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      ),
+      productLink: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_link'],
+      ),
+      consumable: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}consumable'],
+      ),
     );
   }
 
@@ -861,6 +1058,9 @@ class Item extends DataClass implements Insertable<Item> {
   /// separately. Set on the item itself: what you hike in rarely changes
   /// trip to trip.
   final bool worn;
+  final String? description;
+  final String? productLink;
+  final bool? consumable;
   const Item({
     required this.uuid,
     required this.updatedAt,
@@ -872,6 +1072,9 @@ class Item extends DataClass implements Insertable<Item> {
     this.packType,
     required this.quantity,
     required this.worn,
+    this.description,
+    this.productLink,
+    this.consumable,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -896,6 +1099,15 @@ class Item extends DataClass implements Insertable<Item> {
     }
     map['quantity'] = Variable<int>(quantity);
     map['worn'] = Variable<bool>(worn);
+    if (!nullToAbsent || description != null) {
+      map['description'] = Variable<String>(description);
+    }
+    if (!nullToAbsent || productLink != null) {
+      map['product_link'] = Variable<String>(productLink);
+    }
+    if (!nullToAbsent || consumable != null) {
+      map['consumable'] = Variable<bool>(consumable);
+    }
     return map;
   }
 
@@ -915,6 +1127,15 @@ class Item extends DataClass implements Insertable<Item> {
           : Value(packType),
       quantity: Value(quantity),
       worn: Value(worn),
+      description: description == null && nullToAbsent
+          ? const Value.absent()
+          : Value(description),
+      productLink: productLink == null && nullToAbsent
+          ? const Value.absent()
+          : Value(productLink),
+      consumable: consumable == null && nullToAbsent
+          ? const Value.absent()
+          : Value(consumable),
     );
   }
 
@@ -938,6 +1159,9 @@ class Item extends DataClass implements Insertable<Item> {
       ),
       quantity: serializer.fromJson<int>(json['quantity']),
       worn: serializer.fromJson<bool>(json['worn']),
+      description: serializer.fromJson<String?>(json['description']),
+      productLink: serializer.fromJson<String?>(json['productLink']),
+      consumable: serializer.fromJson<bool?>(json['consumable']),
     );
   }
   @override
@@ -958,6 +1182,9 @@ class Item extends DataClass implements Insertable<Item> {
       ),
       'quantity': serializer.toJson<int>(quantity),
       'worn': serializer.toJson<bool>(worn),
+      'description': serializer.toJson<String?>(description),
+      'productLink': serializer.toJson<String?>(productLink),
+      'consumable': serializer.toJson<bool?>(consumable),
     };
   }
 
@@ -972,6 +1199,9 @@ class Item extends DataClass implements Insertable<Item> {
     Value<PackType?> packType = const Value.absent(),
     int? quantity,
     bool? worn,
+    Value<String?> description = const Value.absent(),
+    Value<String?> productLink = const Value.absent(),
+    Value<bool?> consumable = const Value.absent(),
   }) => Item(
     uuid: uuid ?? this.uuid,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -983,6 +1213,9 @@ class Item extends DataClass implements Insertable<Item> {
     packType: packType.present ? packType.value : this.packType,
     quantity: quantity ?? this.quantity,
     worn: worn ?? this.worn,
+    description: description.present ? description.value : this.description,
+    productLink: productLink.present ? productLink.value : this.productLink,
+    consumable: consumable.present ? consumable.value : this.consumable,
   );
   Item copyWithCompanion(ItemsCompanion data) {
     return Item(
@@ -1000,6 +1233,15 @@ class Item extends DataClass implements Insertable<Item> {
       packType: data.packType.present ? data.packType.value : this.packType,
       quantity: data.quantity.present ? data.quantity.value : this.quantity,
       worn: data.worn.present ? data.worn.value : this.worn,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      productLink: data.productLink.present
+          ? data.productLink.value
+          : this.productLink,
+      consumable: data.consumable.present
+          ? data.consumable.value
+          : this.consumable,
     );
   }
 
@@ -1015,7 +1257,10 @@ class Item extends DataClass implements Insertable<Item> {
           ..write('condition: $condition, ')
           ..write('packType: $packType, ')
           ..write('quantity: $quantity, ')
-          ..write('worn: $worn')
+          ..write('worn: $worn, ')
+          ..write('description: $description, ')
+          ..write('productLink: $productLink, ')
+          ..write('consumable: $consumable')
           ..write(')'))
         .toString();
   }
@@ -1032,6 +1277,9 @@ class Item extends DataClass implements Insertable<Item> {
     packType,
     quantity,
     worn,
+    description,
+    productLink,
+    consumable,
   );
   @override
   bool operator ==(Object other) =>
@@ -1046,7 +1294,10 @@ class Item extends DataClass implements Insertable<Item> {
           other.condition == this.condition &&
           other.packType == this.packType &&
           other.quantity == this.quantity &&
-          other.worn == this.worn);
+          other.worn == this.worn &&
+          other.description == this.description &&
+          other.productLink == this.productLink &&
+          other.consumable == this.consumable);
 }
 
 class ItemsCompanion extends UpdateCompanion<Item> {
@@ -1060,6 +1311,9 @@ class ItemsCompanion extends UpdateCompanion<Item> {
   final Value<PackType?> packType;
   final Value<int> quantity;
   final Value<bool> worn;
+  final Value<String?> description;
+  final Value<String?> productLink;
+  final Value<bool?> consumable;
   const ItemsCompanion({
     this.uuid = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -1071,6 +1325,9 @@ class ItemsCompanion extends UpdateCompanion<Item> {
     this.packType = const Value.absent(),
     this.quantity = const Value.absent(),
     this.worn = const Value.absent(),
+    this.description = const Value.absent(),
+    this.productLink = const Value.absent(),
+    this.consumable = const Value.absent(),
   });
   ItemsCompanion.insert({
     this.uuid = const Value.absent(),
@@ -1083,6 +1340,9 @@ class ItemsCompanion extends UpdateCompanion<Item> {
     this.packType = const Value.absent(),
     this.quantity = const Value.absent(),
     this.worn = const Value.absent(),
+    this.description = const Value.absent(),
+    this.productLink = const Value.absent(),
+    this.consumable = const Value.absent(),
   }) : name = Value(name),
        weightGrams = Value(weightGrams),
        condition = Value(condition);
@@ -1097,6 +1357,9 @@ class ItemsCompanion extends UpdateCompanion<Item> {
     Expression<int>? packType,
     Expression<int>? quantity,
     Expression<bool>? worn,
+    Expression<String>? description,
+    Expression<String>? productLink,
+    Expression<bool>? consumable,
   }) {
     return RawValuesInsertable({
       if (uuid != null) 'uuid': uuid,
@@ -1109,6 +1372,9 @@ class ItemsCompanion extends UpdateCompanion<Item> {
       if (packType != null) 'pack_type': packType,
       if (quantity != null) 'quantity': quantity,
       if (worn != null) 'worn': worn,
+      if (description != null) 'description': description,
+      if (productLink != null) 'product_link': productLink,
+      if (consumable != null) 'consumable': consumable,
     });
   }
 
@@ -1123,6 +1389,9 @@ class ItemsCompanion extends UpdateCompanion<Item> {
     Value<PackType?>? packType,
     Value<int>? quantity,
     Value<bool>? worn,
+    Value<String?>? description,
+    Value<String?>? productLink,
+    Value<bool?>? consumable,
   }) {
     return ItemsCompanion(
       uuid: uuid ?? this.uuid,
@@ -1135,6 +1404,9 @@ class ItemsCompanion extends UpdateCompanion<Item> {
       packType: packType ?? this.packType,
       quantity: quantity ?? this.quantity,
       worn: worn ?? this.worn,
+      description: description ?? this.description,
+      productLink: productLink ?? this.productLink,
+      consumable: consumable ?? this.consumable,
     );
   }
 
@@ -1175,6 +1447,15 @@ class ItemsCompanion extends UpdateCompanion<Item> {
     if (worn.present) {
       map['worn'] = Variable<bool>(worn.value);
     }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (productLink.present) {
+      map['product_link'] = Variable<String>(productLink.value);
+    }
+    if (consumable.present) {
+      map['consumable'] = Variable<bool>(consumable.value);
+    }
     return map;
   }
 
@@ -1190,7 +1471,10 @@ class ItemsCompanion extends UpdateCompanion<Item> {
           ..write('condition: $condition, ')
           ..write('packType: $packType, ')
           ..write('quantity: $quantity, ')
-          ..write('worn: $worn')
+          ..write('worn: $worn, ')
+          ..write('description: $description, ')
+          ..write('productLink: $productLink, ')
+          ..write('consumable: $consumable')
           ..write(')'))
         .toString();
   }
@@ -3412,6 +3696,8 @@ typedef $$CategoriesTableCreateCompanionBuilder =
       Value<int> id,
       required String name,
       Value<StarterCategory?> starterKey,
+      Value<String?> translatedName,
+      Value<String?> translatedNameLanguage,
       Value<int?> parentId,
       required PackType packType,
       Value<String?> icon,
@@ -3424,6 +3710,8 @@ typedef $$CategoriesTableUpdateCompanionBuilder =
       Value<int> id,
       Value<String> name,
       Value<StarterCategory?> starterKey,
+      Value<String?> translatedName,
+      Value<String?> translatedNameLanguage,
       Value<int?> parentId,
       Value<PackType> packType,
       Value<String?> icon,
@@ -3504,6 +3792,16 @@ class $$CategoriesTableFilterComposer
   get starterKey => $composableBuilder(
     column: $table.starterKey,
     builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get translatedName => $composableBuilder(
+    column: $table.translatedName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get translatedNameLanguage => $composableBuilder(
+    column: $table.translatedNameLanguage,
+    builder: (column) => ColumnFilters(column),
   );
 
   ColumnWithTypeConverterFilters<PackType, PackType, int> get packType =>
@@ -3605,6 +3903,16 @@ class $$CategoriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get translatedName => $composableBuilder(
+    column: $table.translatedName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get translatedNameLanguage => $composableBuilder(
+    column: $table.translatedNameLanguage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get packType => $composableBuilder(
     column: $table.packType,
     builder: (column) => ColumnOrderings(column),
@@ -3670,6 +3978,16 @@ class $$CategoriesTableAnnotationComposer
         column: $table.starterKey,
         builder: (column) => column,
       );
+
+  GeneratedColumn<String> get translatedName => $composableBuilder(
+    column: $table.translatedName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get translatedNameLanguage => $composableBuilder(
+    column: $table.translatedNameLanguage,
+    builder: (column) => column,
+  );
 
   GeneratedColumnWithTypeConverter<PackType, int> get packType =>
       $composableBuilder(column: $table.packType, builder: (column) => column);
@@ -3762,6 +4080,8 @@ class $$CategoriesTableTableManager
                 Value<int> id = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<StarterCategory?> starterKey = const Value.absent(),
+                Value<String?> translatedName = const Value.absent(),
+                Value<String?> translatedNameLanguage = const Value.absent(),
                 Value<int?> parentId = const Value.absent(),
                 Value<PackType> packType = const Value.absent(),
                 Value<String?> icon = const Value.absent(),
@@ -3772,6 +4092,8 @@ class $$CategoriesTableTableManager
                 id: id,
                 name: name,
                 starterKey: starterKey,
+                translatedName: translatedName,
+                translatedNameLanguage: translatedNameLanguage,
                 parentId: parentId,
                 packType: packType,
                 icon: icon,
@@ -3784,6 +4106,8 @@ class $$CategoriesTableTableManager
                 Value<int> id = const Value.absent(),
                 required String name,
                 Value<StarterCategory?> starterKey = const Value.absent(),
+                Value<String?> translatedName = const Value.absent(),
+                Value<String?> translatedNameLanguage = const Value.absent(),
                 Value<int?> parentId = const Value.absent(),
                 required PackType packType,
                 Value<String?> icon = const Value.absent(),
@@ -3794,6 +4118,8 @@ class $$CategoriesTableTableManager
                 id: id,
                 name: name,
                 starterKey: starterKey,
+                translatedName: translatedName,
+                translatedNameLanguage: translatedNameLanguage,
                 parentId: parentId,
                 packType: packType,
                 icon: icon,
@@ -3890,6 +4216,9 @@ typedef $$ItemsTableCreateCompanionBuilder =
       Value<PackType?> packType,
       Value<int> quantity,
       Value<bool> worn,
+      Value<String?> description,
+      Value<String?> productLink,
+      Value<bool?> consumable,
     });
 typedef $$ItemsTableUpdateCompanionBuilder =
     ItemsCompanion Function({
@@ -3903,6 +4232,9 @@ typedef $$ItemsTableUpdateCompanionBuilder =
       Value<PackType?> packType,
       Value<int> quantity,
       Value<bool> worn,
+      Value<String?> description,
+      Value<String?> productLink,
+      Value<bool?> consumable,
     });
 
 final class $$ItemsTableReferences
@@ -3997,6 +4329,21 @@ class $$ItemsTableFilterComposer extends Composer<_$AppDatabase, $ItemsTable> {
 
   ColumnFilters<bool> get worn => $composableBuilder(
     column: $table.worn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get productLink => $composableBuilder(
+    column: $table.productLink,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get consumable => $composableBuilder(
+    column: $table.consumable,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4103,6 +4450,21 @@ class $$ItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get productLink => $composableBuilder(
+    column: $table.productLink,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get consumable => $composableBuilder(
+    column: $table.consumable,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CategoriesTableOrderingComposer get categoryId {
     final $$CategoriesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -4164,6 +4526,21 @@ class $$ItemsTableAnnotationComposer
 
   GeneratedColumn<bool> get worn =>
       $composableBuilder(column: $table.worn, builder: (column) => column);
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get productLink => $composableBuilder(
+    column: $table.productLink,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get consumable => $composableBuilder(
+    column: $table.consumable,
+    builder: (column) => column,
+  );
 
   $$CategoriesTableAnnotationComposer get categoryId {
     final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
@@ -4252,6 +4629,9 @@ class $$ItemsTableTableManager
                 Value<PackType?> packType = const Value.absent(),
                 Value<int> quantity = const Value.absent(),
                 Value<bool> worn = const Value.absent(),
+                Value<String?> description = const Value.absent(),
+                Value<String?> productLink = const Value.absent(),
+                Value<bool?> consumable = const Value.absent(),
               }) => ItemsCompanion(
                 uuid: uuid,
                 updatedAt: updatedAt,
@@ -4263,6 +4643,9 @@ class $$ItemsTableTableManager
                 packType: packType,
                 quantity: quantity,
                 worn: worn,
+                description: description,
+                productLink: productLink,
+                consumable: consumable,
               ),
           createCompanionCallback:
               ({
@@ -4276,6 +4659,9 @@ class $$ItemsTableTableManager
                 Value<PackType?> packType = const Value.absent(),
                 Value<int> quantity = const Value.absent(),
                 Value<bool> worn = const Value.absent(),
+                Value<String?> description = const Value.absent(),
+                Value<String?> productLink = const Value.absent(),
+                Value<bool?> consumable = const Value.absent(),
               }) => ItemsCompanion.insert(
                 uuid: uuid,
                 updatedAt: updatedAt,
@@ -4287,6 +4673,9 @@ class $$ItemsTableTableManager
                 packType: packType,
                 quantity: quantity,
                 worn: worn,
+                description: description,
+                productLink: productLink,
+                consumable: consumable,
               ),
           withReferenceMapper: (p0) => p0
               .map(
