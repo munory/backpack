@@ -27,6 +27,7 @@ class AddItemScreen extends ConsumerStatefulWidget {
     this.initialCategoryId,
     this.initialSharedLink,
     this.initialSharedName,
+    this.initialSharedWeightGrams,
     this.autoFetchFromLink = false,
   });
 
@@ -44,6 +45,10 @@ class AddItemScreen extends ConsumerStatefulWidget {
 
   /// Pre-fills the name from a marketplace's share text when available.
   final String? initialSharedName;
+
+  /// Pre-fills the weight when the shared product title includes an unambiguous
+  /// mass (e.g. "Клубника сушеная 500 гр").
+  final double? initialSharedWeightGrams;
 
   /// When true and [initialSharedLink] is valid, fetches page metadata
   /// automatically right after the screen opens.
@@ -66,6 +71,10 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
     if (shared == null) return next;
     if (shared.title != null && _nameController.text.trim().isEmpty) {
       _nameController.text = shared.title!;
+    }
+    if (shared.weightGrams != null && _weightController.text.trim().isEmpty) {
+      _preciseGrams = shared.weightGrams;
+      _showPreciseGrams();
     }
     final text = shared.link.toString();
     return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
@@ -122,7 +131,14 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
         _categoryId = widget.initialCategoryId;
       }
       if (widget.initialSharedName != null && widget.initialSharedName!.trim().isNotEmpty) {
-        _nameController.text = widget.initialSharedName!.trim();
+        final parsed = extractWeightFromTitle(widget.initialSharedName!.trim());
+        _nameController.text = parsed.title;
+        if (widget.initialSharedWeightGrams == null && parsed.weightGrams != null) {
+          _preciseGrams = parsed.weightGrams;
+        }
+      }
+      if (widget.initialSharedWeightGrams != null && widget.initialSharedWeightGrams! > 0) {
+        _preciseGrams = widget.initialSharedWeightGrams;
       }
       if (widget.initialSharedLink != null && widget.initialSharedLink!.trim().isNotEmpty) {
         _productLinkController.text = widget.initialSharedLink!.trim();
@@ -274,16 +290,19 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
     if (!mounted || request != _productPageRequest) return;
     final suggestion = result.suggestion;
 
-    final fillName = suggestion?.name != null && _nameController.text.trim().isEmpty;
+    final parsedTitle = suggestion?.name == null ? null : extractWeightFromTitle(suggestion!.name!);
+    final suggestedWeight = suggestion?.weightGrams ?? parsedTitle?.weightGrams;
+
+    final fillName = parsedTitle != null && _nameController.text.trim().isEmpty;
     final fillDescription = suggestion?.description != null && _descriptionController.text.trim().isEmpty;
-    final fillWeight = suggestion?.weightGrams != null && _weightController.text.trim().isEmpty;
+    final fillWeight = suggestedWeight != null && _weightController.text.trim().isEmpty;
     if (fillName) {
-      final name = suggestion!.name!;
-      _nameController.text = suggestion.isCampingStove ? context.l10n.campingStoveProductName(name) : name;
+      final name = parsedTitle.title;
+      _nameController.text = suggestion!.isCampingStove ? context.l10n.campingStoveProductName(name) : name;
     }
     if (fillDescription) _descriptionController.text = suggestion!.description!;
     if (fillWeight) {
-      _preciseGrams = suggestion!.weightGrams;
+      _preciseGrams = suggestedWeight;
       _showPreciseGrams();
     }
 

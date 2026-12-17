@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -17,7 +19,9 @@ import '../account/delete_account_dialog.dart';
 import '../account/name_dialog.dart';
 import '../account/sign_in_screen.dart';
 import '../data_transfer/import_screen.dart';
+import '../intro/first_launch_intro_screen.dart';
 import 'condition_items_screen.dart';
+import 'trip_share_sheet.dart';
 
 /// A summary of the whole closet up top, then plain grouped lists: data
 /// (import/export), settings, and about. Settings rows show their current
@@ -30,6 +34,8 @@ class ProfileScreen extends ConsumerWidget {
     final db = ref.read(databaseProvider);
     final l = context.l10n;
     final hasItems = (ref.watch(allItemsProvider).value ?? const []).isNotEmpty;
+    final tripSummaries = ref.watch(tripSummariesProvider).value ?? const <int, TripSummary>{};
+    final hasShareableTrip = tripSummaries.values.any((s) => s.itemCount > 0);
     final languageNames = {
       AppLanguage.system: l.languageSystem,
       // Language names stay in their own language, so they're findable
@@ -61,16 +67,15 @@ class ProfileScreen extends ConsumerWidget {
             _ExportRow(
               label: l.exportExcel,
               enabled: hasItems,
-              makeFile: () => ExportFile(
-                buildGearXlsx(
+              makeFile: () async {
+                final bytes = await buildGearXlsxAsync(
                   items: ref.read(allItemsProvider).value ?? const [],
                   categories: ref.read(categoriesProvider).value ?? const [],
                   unit: weightUnitOf(context),
-                  l: l,
-                ),
-                extension: 'xlsx',
-                mimeType: xlsxMimeType,
-              ),
+                  localeName: l.localeName,
+                );
+                return ExportFile(bytes, extension: 'xlsx', mimeType: xlsxMimeType);
+              },
             ),
             _ExportRow(
               label: l.exportLighterPack,
@@ -85,6 +90,12 @@ class ProfileScreen extends ConsumerWidget {
                 extension: 'csv',
                 mimeType: csvMimeType,
               ),
+            ),
+            _Row(
+              label: l.shareTripList,
+              enabled: hasShareableTrip,
+              trailingIcon: Icons.chevron_right,
+              onTap: () => showTripShareSheet(context),
             ),
           ]),
           _SectionLabel(l.sectionSettings),
@@ -136,6 +147,21 @@ class ProfileScreen extends ConsumerWidget {
               future: PackageInfo.fromPlatform(),
               builder: (context, snapshot) =>
                   _Row(label: l.version(snapshot.data?.version ?? '')),
+            ),
+            _Row(
+              label: l.watchIntro,
+              trailingIcon: Icons.chevron_right,
+              onTap: () => Navigator.of(context).push(
+                PageRouteBuilder<void>(
+                  transitionDuration: const Duration(milliseconds: 280),
+                  reverseTransitionDuration: const Duration(milliseconds: 240),
+                  pageBuilder: (routeContext, _, _) => FirstLaunchIntroScreen(
+                    onComplete: () => Navigator.of(routeContext).pop(),
+                  ),
+                  transitionsBuilder: (_, animation, _, child) =>
+                      FadeTransition(opacity: animation, child: child),
+                ),
+              ),
             ),
             _Row(
               label: l.clearAllData,
@@ -565,7 +591,7 @@ class _ExportRow extends StatelessWidget {
   final bool enabled;
 
   /// Builds the file only once an action is picked, from current data.
-  final ExportFile Function() makeFile;
+  final FutureOr<ExportFile> Function() makeFile;
 
   Future<void> _open(BuildContext context) async {
     final l = context.l10n;
@@ -592,9 +618,11 @@ class _ExportRow extends StatelessWidget {
       ],
     );
     if (action == 'save') {
-      if (await makeFile().save()) messenger.showSnackBar(SnackBar(content: Text(l.fileSaved)));
+      final file = await makeFile();
+      if (await file.save()) messenger.showSnackBar(SnackBar(content: Text(l.fileSaved)));
     } else if (action == 'share') {
-      await makeFile().share();
+      final file = await makeFile();
+      await file.share();
     }
   }
 
@@ -624,7 +652,7 @@ class _MenuLine extends StatelessWidget {
       children: [
         Icon(icon, size: 20, color: AppColors.textSecondary),
         const SizedBox(width: 12),
-        Text(text, style: TextStyle(color: AppColors.textPrimary)),
+        Flexible(child: Text(text, style: TextStyle(color: AppColors.textPrimary))),
       ],
     );
   }

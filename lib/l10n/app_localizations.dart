@@ -659,7 +659,7 @@ abstract class AppLocalizations {
   /// No description provided for @wornOnYou.
   ///
   /// In en, this message translates to:
-  /// **'+ {weight} worn'**
+  /// **'Worn: {weight}'**
   String wornOnYou(String weight);
 
   /// No description provided for @wornLabel.
@@ -707,7 +707,7 @@ abstract class AppLocalizations {
   /// No description provided for @totalWeight.
   ///
   /// In en, this message translates to:
-  /// **'Total'**
+  /// **'In pack'**
   String get totalWeight;
 
   /// No description provided for @baseWeight.
@@ -715,6 +715,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Base'**
   String get baseWeight;
+
+  /// No description provided for @emptyBaseWeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Base weight is empty — everything is food, water, consumable, or worn.'**
+  String get emptyBaseWeight;
+
+  /// No description provided for @shareTripList.
+  ///
+  /// In en, this message translates to:
+  /// **'Share trip list'**
+  String get shareTripList;
+
+  /// No description provided for @shareTripTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share list'**
+  String get shareTripTitle;
+
+  /// No description provided for @copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get copy;
+
+  /// No description provided for @copied.
+  ///
+  /// In en, this message translates to:
+  /// **'List copied'**
+  String get copied;
+
+  /// No description provided for @inPackSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Pack: {weight}'**
+  String inPackSummary(String weight);
+
+  /// No description provided for @baseSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Base: {weight}'**
+  String baseSummary(String weight);
+
+  /// No description provided for @wornSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Worn: {weight}'**
+  String wornSummary(String weight);
+
+  /// No description provided for @consumableTag.
+  ///
+  /// In en, this message translates to:
+  /// **'consumable'**
+  String get consumableTag;
 
   /// No description provided for @packingChecklist.
   ///
@@ -1213,6 +1267,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Version {version}'**
   String version(String version);
+
+  /// No description provided for @watchIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch intro'**
+  String get watchIntro;
+
+  /// No description provided for @introPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Time for the trail?'**
+  String get introPrompt;
+
+  /// No description provided for @introAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Hit the trail'**
+  String get introAction;
+
+  /// No description provided for @introSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get introSkip;
 
   /// No description provided for @clearAllData.
   ///
@@ -1867,6 +1945,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete {items}?'**
   String deleteItemsTitle(String items);
+
+  /// No description provided for @startSetupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up your inventory'**
+  String get startSetupTitle;
+
+  /// No description provided for @startSetupSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the categories you want — you can always rename or remove them.'**
+  String get startSetupSubtitle;
+
+  /// No description provided for @startSetupRecommended.
+  ///
+  /// In en, this message translates to:
+  /// **'Recommended categories'**
+  String get startSetupRecommended;
+
+  /// No description provided for @startSetupSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get startSetupSelectAll;
+
+  /// No description provided for @startSetupClearAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get startSetupClearAll;
+
+  /// No description provided for @startSetupCreateCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Create {count} category} other{Create {count} categories}}'**
+  String startSetupCreateCategories(int count);
+
+  /// No description provided for @startSetupStartEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Start with an empty list'**
+  String get startSetupStartEmpty;
+
+  /// No description provided for @startSetupImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from file (LighterPack / Excel)'**
+  String get startSetupImport;
+
+  /// No description provided for @startSetupUnitsMetric.
+  ///
+  /// In en, this message translates to:
+  /// **'g, kg'**
+  String get startSetupUnitsMetric;
+
+  /// No description provided for @startSetupUnitsImperial.
+  ///
+  /// In en, this message translates to:
+  /// **'oz, lb'**
+  String get startSetupUnitsImperial;
 }
 
 class _AppLocalizationsDelegate

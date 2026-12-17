@@ -121,109 +121,157 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
       });
     }
 
-    final itemCount = itemsAsync.value?.length ?? 0;
+    final allItems = itemsAsync.value ?? const <Item>[];
+    final itemCount = allItems.length;
     final categoryCount = rootTotals.length;
     final query = _searchController.text.trim().toLowerCase();
     final hasActiveFilter =
         _conditionFilter != null || _packTypeFilter != null || _weightSort != _WeightSort.none;
     final showFlatList = query.isNotEmpty || hasActiveFilter;
     final showSearch = itemCount >= 8 || hasActiveFilter;
+    final filteredMatches = showFlatList ? _matchingItems(query, allItems, categoryById) : const <Item>[];
+    final childrenByParent = showFlatList ? const <int?, List<Category>>{} : groupCategoriesByParent(categories);
+    final itemsByCategory = showFlatList ? const <int?, List<Item>>{} : groupItemsByCategory(allItems);
 
     final list = SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
-        children: [
-          Text(
-            l.myInventory,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${formatWeight(context, totalGrams)} · ${l.itemCount(itemCount)} · '
-            '${l.categoryCount(categoryCount)}',
-            style: TextStyle(color: AppColors.textSecondary.withValues(alpha: 0.8), fontSize: 13),
-          ),
-          if (ref.watch(activeTripProvider).value case final trip?) ...[
-            const SizedBox(height: 8),
-            _PackingForLine(trip: trip),
-          ],
-          const SizedBox(height: 16),
-          // Only worth surfacing once there's enough in the closet that
-          // scanning the whole list stops being the fastest way to find
-          // something — or when a filter is on (e.g. opened from Профиль),
-          // so there's always a way to clear it.
-          if (showSearch)
-            SizedBox(
-              height: kFieldHeight,
-              child: Row(
+      child: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+            sliver: SliverToBoxAdapter(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _searchController,
-                      decoration: appFieldDecoration(hint: l.searchHint).copyWith(
-                        prefixIcon:
-                            Icon(Icons.search, color: AppColors.textPrimary.withValues(alpha: 0.6)),
-                        suffixIcon: query.isEmpty
-                            ? null
-                            : IconButton(
-                                icon: const Icon(Icons.close, size: 18),
-                                onPressed: () => setState(_searchController.clear),
+                  Text(
+                    l.myInventory,
+                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${formatWeight(context, totalGrams)} · ${l.itemCount(itemCount)} · '
+                    '${l.categoryCount(categoryCount)}',
+                    style: TextStyle(color: AppColors.textSecondary.withValues(alpha: 0.8), fontSize: 13),
+                  ),
+                  if (ref.watch(activeTripProvider).value case final trip?) ...[
+                    const SizedBox(height: 8),
+                    _PackingForLine(trip: trip),
+                  ],
+                  const SizedBox(height: 16),
+                  // Only worth surfacing once there's enough in the closet that
+                  // scanning the whole list stops being the fastest way to find
+                  // something — or when a filter is on (e.g. opened from Профиль),
+                  // so there's always a way to clear it.
+                  if (showSearch)
+                    SizedBox(
+                      height: kFieldHeight,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _searchController,
+                              decoration: appFieldDecoration(hint: l.searchHint).copyWith(
+                                prefixIcon: Icon(
+                                  Icons.search,
+                                  color: AppColors.textPrimary.withValues(alpha: 0.6),
+                                ),
+                                suffixIcon: query.isEmpty
+                                    ? null
+                                    : IconButton(
+                                        icon: const Icon(Icons.close, size: 18),
+                                        onPressed: () => setState(_searchController.clear),
+                                      ),
                               ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          _FilterIconButton(
+                            active: hasActiveFilter,
+                            onTap: () => _openFilterSheet(context, allItems, categoryById, query),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  _FilterIconButton(
-                    active: hasActiveFilter,
-                    onTap: () => _openFilterSheet(context, itemsAsync.value ?? const [], categoryById, query),
-                  ),
+                  if (showSearch) const SizedBox(height: 16),
                 ],
               ),
             ),
-          if (showSearch) const SizedBox(height: 16),
-          if (showFlatList)
-            ..._filteredItemRows(context, query, itemsAsync.value ?? const [], categoryById)
-          else
-            for (final entry in rootTotals)
-              CategoryCard(
-                title: entry.category?.localizedName(l) ?? l.uncategorized,
-                packType: entry.packType,
-                category: entry.category,
-                weightGrams: entry.weightGrams,
-                items: (itemsAsync.value ?? const [])
-                    .where((i) => entry.category != null
-                        ? i.categoryId == entry.category!.id
-                        : i.categoryId == null)
-                    .toList(),
-                sections: entry.category == null
-                    ? const []
-                    : categorySections(entry.category!, categories, itemsAsync.value ?? const [], keepEmpty: true),
-                packedItemIds: packedItemIds,
-                onTogglePacked: (item, packed, quantity) => db.setItemPacked(item.id, packed, quantity: quantity),
-                onToggleAllPacked: (items, packed) => db.setItemsPacked([for (final i in items) i.id], packed),
-                onEditItem: (item) {
-                  final catName = item.categoryId == null
-                      ? l.uncategorized
-                      : categoryById[item.categoryId]?.localizedName(l);
-                  showItemDetailsSheet(
-                    context,
-                    item: item,
-                    categoryName: catName,
-                    onEdit: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => AddItemScreen(editing: item)),
-                    ),
-                  );
-                },
-                selectedItemIds: _selected,
-                onToggleSelected: _toggleSelected,
-                onAddItem: entry.category == null ? null : () => _addItem(categoryId: entry.category!.id),
-                revealItemId: revealId,
-                onEditCategory: (category) => showCategoryFormSheet(context, editing: category),
-                onDeleteCategory: (category) =>
-                    deleteCategoryWithConfirmation(context, db, category),
+          ),
+          if (showFlatList && filteredMatches.isEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+              sliver: SliverToBoxAdapter(
+                child: Center(
+                  child: Text(
+                    l.nothingFound,
+                    style: TextStyle(color: AppColors.textSecondary.withValues(alpha: 0.7)),
+                  ),
+                ),
               ),
+            )
+          else if (showFlatList)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              sliver: SliverList.builder(
+                itemCount: filteredMatches.length,
+                itemBuilder: (context, index) => _buildFilteredRow(
+                  context,
+                  filteredMatches[index],
+                  categoryById,
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              sliver: SliverList.list(
+                children: [
+                  for (final entry in rootTotals)
+                    CategoryCard(
+                      title: entry.category?.localizedName(l) ?? l.uncategorized,
+                      packType: entry.packType,
+                      category: entry.category,
+                      weightGrams: entry.weightGrams,
+                      items: itemsByCategory[entry.category?.id] ?? const <Item>[],
+                      sections: entry.category == null
+                          ? const []
+                          : categorySections(
+                              entry.category!,
+                              categories,
+                              allItems,
+                              keepEmpty: true,
+                              childrenByParent: childrenByParent,
+                              itemsByCategory: itemsByCategory,
+                            ),
+                      packedItemIds: packedItemIds,
+                      onTogglePacked: (item, packed, quantity) =>
+                          db.setItemPacked(item.id, packed, quantity: quantity),
+                      onToggleAllPacked: (items, packed) =>
+                          db.setItemsPacked([for (final i in items) i.id], packed),
+                      onEditItem: (item) {
+                        final catName = item.categoryId == null
+                            ? l.uncategorized
+                            : categoryById[item.categoryId]?.localizedName(l);
+                        showItemDetailsSheet(
+                          context,
+                          item: item,
+                          categoryName: catName,
+                          onEdit: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => AddItemScreen(editing: item)),
+                          ),
+                        );
+                      },
+                      selectedItemIds: _selected,
+                      onToggleSelected: _toggleSelected,
+                      onAddItem: entry.category == null ? null : () => _addItem(categoryId: entry.category!.id),
+                      revealItemId: revealId,
+                      onEditCategory: (category) => showCategoryFormSheet(context, editing: category),
+                      onDeleteCategory: (category) => deleteCategoryWithConfirmation(context, db, category),
+                    ),
+                ],
+              ),
+            ),
         ],
       ),
     );
@@ -299,68 +347,61 @@ class _GearListScreenState extends ConsumerState<GearListScreen> {
   /// once you're asking "show me everything that's under repair" or "what's
   /// heaviest across the whole closet", so this drops the category cards in
   /// favor of one ordered list with each item's category named inline.
-  List<Widget> _filteredItemRows(
-    BuildContext context,
+  List<Item> _matchingItems(
     String query,
     List<Item> allItems,
     Map<int, Category> categoryById,
   ) {
-    var matches = allItems
-        .where((i) => matchesFilters(
-              i,
-              categoryById,
-              query: query,
-              condition: _conditionFilter,
-              packType: _packTypeFilter,
-            ))
-        .toList();
-
-    if (_weightSort != _WeightSort.none) {
-      matches.sort((a, b) => itemTotalGrams(a).compareTo(itemTotalGrams(b)));
-      if (_weightSort == _WeightSort.descending) matches = matches.reversed.toList();
-    }
-
-    if (matches.isEmpty) {
-      return [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 24),
-          child: Center(
-            child: Text(
-              context.l10n.nothingFound,
-              style: TextStyle(color: AppColors.textSecondary.withValues(alpha: 0.7)),
-            ),
-          ),
-        ),
-      ];
-    }
-    return [
-      for (final item in matches)
-        FilteredItemRow(
-          item: item,
-          showIndicators: true,
-          categoryName: item.categoryId == null
-              ? context.l10n.noCategory
-              : categoryById[item.categoryId]?.localizedName(context.l10n),
-          selecting: _selected.isNotEmpty,
-          selected: _selected.contains(item.id),
-          onLongPress: () {
-            HapticFeedback.selectionClick();
-            _toggleSelected(item);
-          },
-          onTap: _selected.isNotEmpty
-              ? () => _toggleSelected(item)
-              : () => showItemDetailsSheet(
-                    context,
-                    item: item,
-                    categoryName: item.categoryId == null
-                        ? context.l10n.noCategory
-                        : categoryById[item.categoryId]?.localizedName(context.l10n),
-                    onEdit: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => AddItemScreen(editing: item)),
-                    ),
-                  ),
-        ),
+    final matches = [
+      for (final i in allItems)
+        if (matchesFilters(
+          i,
+          categoryById,
+          query: query,
+          condition: _conditionFilter,
+          packType: _packTypeFilter,
+        ))
+          i,
     ];
+
+    if (_weightSort == _WeightSort.ascending) {
+      matches.sort((a, b) => itemTotalGrams(a).compareTo(itemTotalGrams(b)));
+    } else if (_weightSort == _WeightSort.descending) {
+      matches.sort((a, b) => itemTotalGrams(b).compareTo(itemTotalGrams(a)));
+    }
+    return matches;
+  }
+
+  Widget _buildFilteredRow(
+    BuildContext context,
+    Item item,
+    Map<int, Category> categoryById,
+  ) {
+    final l = context.l10n;
+    final categoryName = item.categoryId == null
+        ? l.noCategory
+        : categoryById[item.categoryId]?.localizedName(l);
+    return FilteredItemRow(
+      item: item,
+      showIndicators: true,
+      categoryName: categoryName,
+      selecting: _selected.isNotEmpty,
+      selected: _selected.contains(item.id),
+      onLongPress: () {
+        HapticFeedback.selectionClick();
+        _toggleSelected(item);
+      },
+      onTap: _selected.isNotEmpty
+          ? () => _toggleSelected(item)
+          : () => showItemDetailsSheet(
+                context,
+                item: item,
+                categoryName: categoryName,
+                onEdit: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => AddItemScreen(editing: item)),
+                ),
+              ),
+    );
   }
 }
 

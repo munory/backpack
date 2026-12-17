@@ -53,15 +53,31 @@ int tripQuantity(TripItem row, Item item) {
   return wanted > item.quantity ? item.quantity : wanted;
 }
 
+/// Items belonging to any specific [tripId], with each item's quantity set to
+/// how many go on that trip.
+final tripItemsProvider = StreamProvider.family<List<Item>, int>((ref, tripId) {
+  final db = ref.watch(databaseProvider);
+  final query = db.select(db.items).join([
+    innerJoin(db.tripItems, db.tripItems.itemId.equalsExp(db.items.id)),
+  ])
+    ..where(db.tripItems.tripId.equals(tripId));
+  return query.watch().map((rows) => [
+        for (final r in rows)
+          r.readTable(db.items).copyWith(
+                quantity: tripQuantity(r.readTable(db.tripItems), r.readTable(db.items)),
+              ),
+      ]);
+});
+
 /// Items belonging to the active trip, live-updating — each with its
 /// `quantity` replaced by how many go on *this* trip, so every weight total
 /// and "(N шт.)" label downstream reflects the trip without knowing about
 /// it. Not the closet row: anything that edits or copies the item itself
 /// must look it up in [allItemsProvider] by id instead.
 final activeTripItemsProvider = StreamProvider<List<Item>>((ref) {
-  final db = ref.watch(databaseProvider);
   final trip = ref.watch(activeTripProvider).value;
   if (trip == null) return Stream.value(const []);
+  final db = ref.watch(databaseProvider);
   final query = db.select(db.items).join([
     innerJoin(db.tripItems, db.tripItems.itemId.equalsExp(db.items.id)),
   ])
@@ -155,17 +171,18 @@ Map<PackType, int> _weightByPackType(List<Item> items, List<Category> categories
 /// [category] is null; [packType] is meaningless in that case).
 typedef CategoryGroup = ({Category? category, PackType packType, int weightGrams});
 
-List<CategoryGroup> _rootCategoryTotals(List<Category> categories, List<Item> items) {
+List<CategoryGroup> rootCategoryTotals(List<Category> categories, List<Item> items) {
   final childrenOf = <int?, List<Category>>{};
   for (final c in categories) {
     childrenOf.putIfAbsent(c.parentId, () => []).add(c);
   }
+  final directWeight = <int?, int>{};
+  for (final item in items) {
+    directWeight[item.categoryId] = (directWeight[item.categoryId] ?? 0) + itemTotalGrams(item);
+  }
 
   int weightForSubtree(int categoryId) {
-    var total = 0;
-    for (final item in items) {
-      if (item.categoryId == categoryId) total += itemTotalGrams(item);
-    }
+    var total = directWeight[categoryId] ?? 0;
     for (final child in childrenOf[categoryId] ?? const <Category>[]) {
       total += weightForSubtree(child.id);
     }
@@ -182,11 +199,7 @@ List<CategoryGroup> _rootCategoryTotals(List<Category> categories, List<Item> it
   // per-section one — it's not a real category (no rename, no add-item-into
   // -it), just a "still needs sorting" pile, and one consistently-named
   // card reads as that; each item tags its own section inline instead.
-  var uncategorizedTotal = 0;
-  for (final item in items) {
-    if (item.categoryId != null) continue;
-    uncategorizedTotal += itemTotalGrams(item);
-  }
+  final uncategorizedTotal = directWeight[null] ?? 0;
   if (uncategorizedTotal > 0) {
     groups.add((
       category: null,
@@ -214,13 +227,22 @@ final wornWeightProvider = Provider<int>((ref) {
   return _totalWeight(items.where((i) => i.worn).toList());
 });
 
+/// Items counted in base weight — excludes worn gear, consumables, food, and water.
+List<Item> baseWeightItems(List<Item> items, List<Category> categories) {
+  final categoryById = {for (final category in categories) category.id: category};
+  return [
+    for (final item in items)
+      if (!item.worn &&
+          item.consumable != true &&
+          effectivePackType(item, categoryById) == PackType.gear)
+        item,
+  ];
+}
+
 final baseWeightProvider = Provider<int>((ref) {
   final items = ref.watch(activeTripItemsProvider).value ?? const <Item>[];
   final categories = ref.watch(categoriesProvider).value ?? const <Category>[];
-  final categoryById = {for (final category in categories) category.id: category};
-  return _totalWeight(items.where((item) =>
-    !item.worn && item.consumable != true &&
-    effectivePackType(item, categoryById) == PackType.gear).toList());
+  return _totalWeight(baseWeightItems(items, categories));
 });
 
 /// The pack's weight grouped by Food / Gear / Water, for the active trip —
@@ -236,7 +258,7 @@ final weightByPackTypeProvider = Provider<Map<PackType, int>>((ref) {
 final rootCategoryTotalsProvider = Provider<List<CategoryGroup>>((ref) {
   final categories = ref.watch(categoriesProvider).value ?? <Category>[];
   final items = ref.watch(activeTripItemsProvider).value ?? <Item>[];
-  return _rootCategoryTotals(categories, items);
+  return rootCategoryTotals(categories, items);
 });
 
 /// IDs of items currently packed in the active trip — used by the Gear list
@@ -265,5 +287,5 @@ final closetWeightByPackTypeProvider = Provider<Map<PackType, int>>((ref) {
 final closetRootCategoryTotalsProvider = Provider<List<CategoryGroup>>((ref) {
   final categories = ref.watch(categoriesProvider).value ?? <Category>[];
   final items = ref.watch(allItemsProvider).value ?? <Item>[];
-  return _rootCategoryTotals(categories, items);
+  return rootCategoryTotals(categories, items);
 });

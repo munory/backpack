@@ -2489,6 +2489,21 @@ class $AppSettingsTable extends AppSettings
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _hasSeenIntroMeta = const VerificationMeta(
+    'hasSeenIntro',
+  );
+  @override
+  late final GeneratedColumn<bool> hasSeenIntro = GeneratedColumn<bool>(
+    'has_seen_intro',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("has_seen_intro" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2497,6 +2512,7 @@ class $AppSettingsTable extends AppSettings
     language,
     weightUnit,
     confirmItemDelete,
+    hasSeenIntro,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2528,6 +2544,15 @@ class $AppSettingsTable extends AppSettings
         confirmItemDelete.isAcceptableOrUnknown(
           data['confirm_item_delete']!,
           _confirmItemDeleteMeta,
+        ),
+      );
+    }
+    if (data.containsKey('has_seen_intro')) {
+      context.handle(
+        _hasSeenIntroMeta,
+        hasSeenIntro.isAcceptableOrUnknown(
+          data['has_seen_intro']!,
+          _hasSeenIntroMeta,
         ),
       );
     }
@@ -2570,6 +2595,10 @@ class $AppSettingsTable extends AppSettings
         DriftSqlType.bool,
         data['${effectivePrefix}confirm_item_delete'],
       )!,
+      hasSeenIntro: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}has_seen_intro'],
+      )!,
     );
   }
 
@@ -2602,6 +2631,11 @@ class AppSetting extends DataClass implements Insertable<AppSetting> {
   /// in that question; back on from Профиль. Categories and trips are
   /// always asked about — too much goes with them.
   final bool confirmItemDelete;
+
+  /// Shown the first-launch intro once on this device? Kept device-local
+  /// (never synced) and preserved across "Очистить все данные"; the user can
+  /// always replay the intro from Профиль → О приложении.
+  final bool hasSeenIntro;
   const AppSetting({
     required this.id,
     this.activeTripId,
@@ -2609,6 +2643,7 @@ class AppSetting extends DataClass implements Insertable<AppSetting> {
     required this.language,
     this.weightUnit,
     required this.confirmItemDelete,
+    required this.hasSeenIntro,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2633,6 +2668,7 @@ class AppSetting extends DataClass implements Insertable<AppSetting> {
       );
     }
     map['confirm_item_delete'] = Variable<bool>(confirmItemDelete);
+    map['has_seen_intro'] = Variable<bool>(hasSeenIntro);
     return map;
   }
 
@@ -2648,6 +2684,7 @@ class AppSetting extends DataClass implements Insertable<AppSetting> {
           ? const Value.absent()
           : Value(weightUnit),
       confirmItemDelete: Value(confirmItemDelete),
+      hasSeenIntro: Value(hasSeenIntro),
     );
   }
 
@@ -2669,6 +2706,7 @@ class AppSetting extends DataClass implements Insertable<AppSetting> {
         serializer.fromJson<int?>(json['weightUnit']),
       ),
       confirmItemDelete: serializer.fromJson<bool>(json['confirmItemDelete']),
+      hasSeenIntro: serializer.fromJson<bool>(json['hasSeenIntro']),
     );
   }
   @override
@@ -2687,6 +2725,7 @@ class AppSetting extends DataClass implements Insertable<AppSetting> {
         $AppSettingsTable.$converterweightUnitn.toJson(weightUnit),
       ),
       'confirmItemDelete': serializer.toJson<bool>(confirmItemDelete),
+      'hasSeenIntro': serializer.toJson<bool>(hasSeenIntro),
     };
   }
 
@@ -2697,6 +2736,7 @@ class AppSetting extends DataClass implements Insertable<AppSetting> {
     AppLanguage? language,
     Value<WeightUnit?> weightUnit = const Value.absent(),
     bool? confirmItemDelete,
+    bool? hasSeenIntro,
   }) => AppSetting(
     id: id ?? this.id,
     activeTripId: activeTripId.present ? activeTripId.value : this.activeTripId,
@@ -2704,6 +2744,7 @@ class AppSetting extends DataClass implements Insertable<AppSetting> {
     language: language ?? this.language,
     weightUnit: weightUnit.present ? weightUnit.value : this.weightUnit,
     confirmItemDelete: confirmItemDelete ?? this.confirmItemDelete,
+    hasSeenIntro: hasSeenIntro ?? this.hasSeenIntro,
   );
   AppSetting copyWithCompanion(AppSettingsCompanion data) {
     return AppSetting(
@@ -2719,6 +2760,9 @@ class AppSetting extends DataClass implements Insertable<AppSetting> {
       confirmItemDelete: data.confirmItemDelete.present
           ? data.confirmItemDelete.value
           : this.confirmItemDelete,
+      hasSeenIntro: data.hasSeenIntro.present
+          ? data.hasSeenIntro.value
+          : this.hasSeenIntro,
     );
   }
 
@@ -2730,7 +2774,8 @@ class AppSetting extends DataClass implements Insertable<AppSetting> {
           ..write('themeMode: $themeMode, ')
           ..write('language: $language, ')
           ..write('weightUnit: $weightUnit, ')
-          ..write('confirmItemDelete: $confirmItemDelete')
+          ..write('confirmItemDelete: $confirmItemDelete, ')
+          ..write('hasSeenIntro: $hasSeenIntro')
           ..write(')'))
         .toString();
   }
@@ -2743,6 +2788,7 @@ class AppSetting extends DataClass implements Insertable<AppSetting> {
     language,
     weightUnit,
     confirmItemDelete,
+    hasSeenIntro,
   );
   @override
   bool operator ==(Object other) =>
@@ -2753,7 +2799,8 @@ class AppSetting extends DataClass implements Insertable<AppSetting> {
           other.themeMode == this.themeMode &&
           other.language == this.language &&
           other.weightUnit == this.weightUnit &&
-          other.confirmItemDelete == this.confirmItemDelete);
+          other.confirmItemDelete == this.confirmItemDelete &&
+          other.hasSeenIntro == this.hasSeenIntro);
 }
 
 class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
@@ -2763,6 +2810,7 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
   final Value<AppLanguage> language;
   final Value<WeightUnit?> weightUnit;
   final Value<bool> confirmItemDelete;
+  final Value<bool> hasSeenIntro;
   const AppSettingsCompanion({
     this.id = const Value.absent(),
     this.activeTripId = const Value.absent(),
@@ -2770,6 +2818,7 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
     this.language = const Value.absent(),
     this.weightUnit = const Value.absent(),
     this.confirmItemDelete = const Value.absent(),
+    this.hasSeenIntro = const Value.absent(),
   });
   AppSettingsCompanion.insert({
     this.id = const Value.absent(),
@@ -2778,6 +2827,7 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
     this.language = const Value.absent(),
     this.weightUnit = const Value.absent(),
     this.confirmItemDelete = const Value.absent(),
+    this.hasSeenIntro = const Value.absent(),
   });
   static Insertable<AppSetting> custom({
     Expression<int>? id,
@@ -2786,6 +2836,7 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
     Expression<int>? language,
     Expression<int>? weightUnit,
     Expression<bool>? confirmItemDelete,
+    Expression<bool>? hasSeenIntro,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -2794,6 +2845,7 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
       if (language != null) 'language': language,
       if (weightUnit != null) 'weight_unit': weightUnit,
       if (confirmItemDelete != null) 'confirm_item_delete': confirmItemDelete,
+      if (hasSeenIntro != null) 'has_seen_intro': hasSeenIntro,
     });
   }
 
@@ -2804,6 +2856,7 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
     Value<AppLanguage>? language,
     Value<WeightUnit?>? weightUnit,
     Value<bool>? confirmItemDelete,
+    Value<bool>? hasSeenIntro,
   }) {
     return AppSettingsCompanion(
       id: id ?? this.id,
@@ -2812,6 +2865,7 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
       language: language ?? this.language,
       weightUnit: weightUnit ?? this.weightUnit,
       confirmItemDelete: confirmItemDelete ?? this.confirmItemDelete,
+      hasSeenIntro: hasSeenIntro ?? this.hasSeenIntro,
     );
   }
 
@@ -2842,6 +2896,9 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
     if (confirmItemDelete.present) {
       map['confirm_item_delete'] = Variable<bool>(confirmItemDelete.value);
     }
+    if (hasSeenIntro.present) {
+      map['has_seen_intro'] = Variable<bool>(hasSeenIntro.value);
+    }
     return map;
   }
 
@@ -2853,7 +2910,8 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
           ..write('themeMode: $themeMode, ')
           ..write('language: $language, ')
           ..write('weightUnit: $weightUnit, ')
-          ..write('confirmItemDelete: $confirmItemDelete')
+          ..write('confirmItemDelete: $confirmItemDelete, ')
+          ..write('hasSeenIntro: $hasSeenIntro')
           ..write(')'))
         .toString();
   }
@@ -5626,6 +5684,7 @@ typedef $$AppSettingsTableCreateCompanionBuilder =
       Value<AppLanguage> language,
       Value<WeightUnit?> weightUnit,
       Value<bool> confirmItemDelete,
+      Value<bool> hasSeenIntro,
     });
 typedef $$AppSettingsTableUpdateCompanionBuilder =
     AppSettingsCompanion Function({
@@ -5635,6 +5694,7 @@ typedef $$AppSettingsTableUpdateCompanionBuilder =
       Value<AppLanguage> language,
       Value<WeightUnit?> weightUnit,
       Value<bool> confirmItemDelete,
+      Value<bool> hasSeenIntro,
     });
 
 final class $$AppSettingsTableReferences
@@ -5696,6 +5756,11 @@ class $$AppSettingsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get hasSeenIntro => $composableBuilder(
+    column: $table.hasSeenIntro,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$TripsTableFilterComposer get activeTripId {
     final $$TripsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -5754,6 +5819,11 @@ class $$AppSettingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get hasSeenIntro => $composableBuilder(
+    column: $table.hasSeenIntro,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$TripsTableOrderingComposer get activeTripId {
     final $$TripsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -5804,6 +5874,11 @@ class $$AppSettingsTableAnnotationComposer
 
   GeneratedColumn<bool> get confirmItemDelete => $composableBuilder(
     column: $table.confirmItemDelete,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get hasSeenIntro => $composableBuilder(
+    column: $table.hasSeenIntro,
     builder: (column) => column,
   );
 
@@ -5865,6 +5940,7 @@ class $$AppSettingsTableTableManager
                 Value<AppLanguage> language = const Value.absent(),
                 Value<WeightUnit?> weightUnit = const Value.absent(),
                 Value<bool> confirmItemDelete = const Value.absent(),
+                Value<bool> hasSeenIntro = const Value.absent(),
               }) => AppSettingsCompanion(
                 id: id,
                 activeTripId: activeTripId,
@@ -5872,6 +5948,7 @@ class $$AppSettingsTableTableManager
                 language: language,
                 weightUnit: weightUnit,
                 confirmItemDelete: confirmItemDelete,
+                hasSeenIntro: hasSeenIntro,
               ),
           createCompanionCallback:
               ({
@@ -5881,6 +5958,7 @@ class $$AppSettingsTableTableManager
                 Value<AppLanguage> language = const Value.absent(),
                 Value<WeightUnit?> weightUnit = const Value.absent(),
                 Value<bool> confirmItemDelete = const Value.absent(),
+                Value<bool> hasSeenIntro = const Value.absent(),
               }) => AppSettingsCompanion.insert(
                 id: id,
                 activeTripId: activeTripId,
@@ -5888,6 +5966,7 @@ class $$AppSettingsTableTableManager
                 language: language,
                 weightUnit: weightUnit,
                 confirmItemDelete: confirmItemDelete,
+                hasSeenIntro: hasSeenIntro,
               ),
           withReferenceMapper: (p0) => p0
               .map(

@@ -7,6 +7,7 @@ import '../../common/dialog_buttons.dart';
 import '../../common/empty_state.dart';
 import '../../common/input_decoration.dart';
 import '../../common/item_details_sheet.dart';
+import '../../common/item_name.dart';
 import '../../common/l10n.dart';
 import '../../common/navigation.dart';
 import '../../common/text_format.dart';
@@ -156,6 +157,67 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     // compare trip to trip, since food and water get eaten/drunk and don't
     // reflect what your gear itself weighs.
     final baseWeightGrams = ref.watch(baseWeightProvider);
+    final categories = ref.watch(categoriesProvider).value ?? const <Category>[];
+    final tripItems = itemsAsync.value ?? const <Item>[];
+    final isBase = _view == _WeightView.base;
+    // In "В рюкзаке" mode, worn items stay inside their natural categories
+    // (marked with the shirt icon) and can also be inspected together via the
+    // tappable "На себе" line on the hero card. In "Базовый" mode, hide food,
+    // water, consumables and worn items and recompute category totals.
+    final wornItems = [for (final item in tripItems) if (item.worn) item]
+      ..sort((a, b) => itemTotalGrams(b).compareTo(itemTotalGrams(a)));
+    final visibleItems = isBase ? baseWeightItems(tripItems, categories) : tripItems;
+    final displayedTotals = rootCategoryTotals(categories, visibleItems)
+        .where((e) => e.weightGrams > 0)
+        .toList()
+      ..sort((a, b) => b.weightGrams.compareTo(a.weightGrams));
+    final categoryById = {for (final c in categories) c.id: c};
+    final childrenByParent = groupCategoriesByParent(categories);
+    final visibleByCategory = groupItemsByCategory(visibleItems);
+
+    String? categoryLabelFor(Item item, Map<int, Category> byId) =>
+        item.categoryId == null ? l.uncategorized : byId[item.categoryId]?.localizedName(l);
+
+    void openItemDetails(Item item) {
+      final closetItem = closetById[item.id] ?? item;
+      showItemDetailsSheet(
+        context,
+        item: item,
+        categoryName: categoryLabelFor(item, categoryById),
+        onEdit: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => AddItemScreen(editing: closetItem)),
+        ),
+      );
+    }
+
+    Future<void> showWornItemsSheet() {
+      return showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: AppColors.surfaceElevated,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (sheetContext) => _WornItemsSheet(
+          items: wornItems,
+          totalGrams: wornGrams,
+          categoryNameOf: (item) => categoryLabelFor(item, categoryById),
+          onTapItem: (item) {
+            Navigator.pop(sheetContext);
+            openItemDetails(item);
+          },
+        ),
+      );
+    }
+
+    final ownedQuantities = {for (final e in closetById.entries) e.key: e.value.quantity};
+
+    void updateTripQuantity(Item item, int quantity) {
+      final owned = closetById[item.id]?.quantity;
+      // Back at "all of them" → store null, so raising the closet
+      // quantity later still means "take all" on this trip.
+      ref.read(databaseProvider).setTripItemQuantity(trip.id, item.id, quantity == owned ? null : quantity);
+    }
 
     final list = SafeArea(
       bottom: false,
@@ -193,9 +255,38 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   ),
                   if (wornGrams > 0)
                     Center(
-                      child: Text(
-                        l.wornOnYou(formatWeight(context, wornGrams)),
-                        style: TextStyle(color: AppColors.textSecondary.withValues(alpha: 0.65), fontSize: 13),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: showWornItemsSheet,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 10),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                WornShirtIcon(
+                                  size: 13,
+                                  color: AppColors.textSecondary.withValues(alpha: 0.6),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  l.wornOnYou(formatWeight(context, wornGrams)),
+                                  style: TextStyle(
+                                    color: AppColors.textSecondary.withValues(alpha: 0.72),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                Icon(
+                                  Icons.chevron_right,
+                                  size: 15,
+                                  color: AppColors.textSecondary.withValues(alpha: 0.55),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   Center(
@@ -237,54 +328,50 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           const SizedBox(height: 12),
           _PackingButton(rows: ref.watch(activeTripRowsProvider).value ?? const {}),
           const SizedBox(height: 20),
-          for (final entry in rootTotals)
-            CategoryCard(
-              title: entry.category?.localizedName(l) ?? l.uncategorized,
-              packType: entry.packType,
-              category: entry.category,
-              weightGrams: entry.weightGrams,
-              items: (itemsAsync.value ?? const [])
-                  .where((i) => entry.category != null ? i.categoryId == entry.category!.id : i.categoryId == null)
-                  .toList(),
-              sections: entry.category == null
-                  ? const []
-                  : categorySections(
-                      entry.category!,
-                      ref.watch(categoriesProvider).value ?? const [],
-                      itemsAsync.value ?? const [],
-                    ),
-              onEditItem: (item) {
-                final categories = ref.read(categoriesProvider).value ?? const <Category>[];
-                final catName = item.categoryId == null
-                    ? l.uncategorized
-                    : categories.where((c) => c.id == item.categoryId).firstOrNull?.localizedName(l);
-                final closetItem = closetById[item.id] ?? item;
-                showItemDetailsSheet(
-                  context,
-                  item: item,
-                  categoryName: catName,
-                  onEdit: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => AddItemScreen(editing: closetItem)),
-                  ),
-                );
-              },
-              selectedItemIds: _selected,
-              onToggleSelected: _toggleSelected,
-              ownedQuantities: {for (final e in closetById.entries) e.key: e.value.quantity},
-              onTripQuantityChanged: (item, quantity) {
-                final owned = closetById[item.id]?.quantity;
-                // Back at "all of them" → store null, so raising the closet
-                // quantity later still means "take all" on this trip.
-                ref.read(databaseProvider).setTripItemQuantity(trip.id, item.id, quantity == owned ? null : quantity);
-              },
-              onEditCategory: (category) => showCategoryFormSheet(context, editing: category),
-              // On Главная a category is taken off the trip, like an item —
-              // deleting it for good is Инвентарь's job.
-              deleteCategoryLabel: l.removeFromTrip,
-              deleteCategoryDangerous: false,
-              onDeleteCategory: (category) => ref.read(databaseProvider).removeCategoryFromTrip(trip.id, category.id),
-              onRemoveUncategorized: () => ref.read(databaseProvider).removeCategoryFromTrip(trip.id, null),
-            ),
+          if (isBase && displayedTotals.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+              child: Text(
+                l.emptyBaseWeight,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textSecondary.withValues(alpha: 0.65),
+                  height: 1.4,
+                ),
+              ),
+            )
+          else
+            for (final entry in displayedTotals)
+              CategoryCard(
+                key: ValueKey(entry.category?.id ?? -1),
+                title: entry.category?.localizedName(l) ?? l.uncategorized,
+                packType: entry.packType,
+                category: entry.category,
+                weightGrams: entry.weightGrams,
+                items: visibleByCategory[entry.category?.id] ?? const <Item>[],
+                sections: entry.category == null
+                    ? const []
+                    : categorySections(
+                        entry.category!,
+                        categories,
+                        visibleItems,
+                        childrenByParent: childrenByParent,
+                        itemsByCategory: visibleByCategory,
+                      ),
+                onEditItem: openItemDetails,
+                selectedItemIds: _selected,
+                onToggleSelected: _toggleSelected,
+                ownedQuantities: ownedQuantities,
+                onTripQuantityChanged: updateTripQuantity,
+                onEditCategory: (category) => showCategoryFormSheet(context, editing: category),
+                // On Главная a category is taken off the trip, like an item —
+                // deleting it for good is Инвентарь's job.
+                deleteCategoryLabel: l.removeFromTrip,
+                deleteCategoryDangerous: false,
+                onDeleteCategory: (category) => ref.read(databaseProvider).removeCategoryFromTrip(trip.id, category.id),
+                onRemoveUncategorized: () => ref.read(databaseProvider).removeCategoryFromTrip(trip.id, null),
+              ),
         ],
       ),
     );
@@ -477,6 +564,200 @@ class _PackingButton extends StatelessWidget {
               Icon(Icons.chevron_right, color: AppColors.textSecondary.withValues(alpha: 0.6)),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Calm bottom sheet opened from the hero card's "На себе: X ›" line, showing
+/// all worn items of the active trip together without adding an artificial
+/// category card to the main list.
+class _WornItemsSheet extends StatelessWidget {
+  const _WornItemsSheet({
+    required this.items,
+    required this.totalGrams,
+    required this.categoryNameOf,
+    required this.onTapItem,
+  });
+
+  final List<Item> items;
+  final int totalGrams;
+  final String? Function(Item) categoryNameOf;
+  final ValueChanged<Item> onTapItem;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final muted = AppColors.textSecondary.withValues(alpha: 0.6);
+    final softTile = AppColors.textPrimary.withValues(alpha: AppColors.isDark ? 0.06 : 0.055);
+    final dividerColor = AppColors.textPrimary.withValues(alpha: AppColors.isDark ? 0.07 : 0.06);
+
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.78),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.textPrimary.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: softTile,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Center(
+                      child: WornShirtIcon(
+                        size: 17,
+                        color: AppColors.textSecondary.withValues(alpha: 0.75),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l.wornBadge,
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${formatWeight(context, totalGrams)} · ${l.itemCount(items.length)}',
+                          style: TextStyle(fontSize: 13, color: muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 32,
+                    height: 32,
+                    child: IconButton(
+                      padding: EdgeInsets.zero,
+                      iconSize: 18,
+                      tooltip: l.cancel,
+                      style: IconButton.styleFrom(
+                        backgroundColor: softTile,
+                        foregroundColor: muted,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Container(
+                decoration: BoxDecoration(
+                  color: softTile,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < items.length; i++) ...[
+                      if (i > 0) Divider(height: 1, thickness: 1, indent: 14, endIndent: 14, color: dividerColor),
+                      _WornSheetRow(
+                        item: items[i],
+                        categoryName: categoryNameOf(items[i]),
+                        onTap: () => onTapItem(items[i]),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WornSheetRow extends StatelessWidget {
+  const _WornSheetRow({
+    required this.item,
+    required this.categoryName,
+    required this.onTap,
+  });
+
+  final Item item;
+  final String? categoryName;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final muted = AppColors.textSecondary.withValues(alpha: 0.6);
+    final weight = formatWeight(context, itemTotalGrams(item));
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        child: Row(
+          children: [
+            ConditionDot(condition: item.condition),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                      children: [
+                        TextSpan(text: item.name),
+                        if (item.quantity > 1)
+                          TextSpan(
+                            text: ' ${l.quantitySuffix(item.quantity)}',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.normal, color: muted),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (categoryName != null && categoryName!.isNotEmpty) ...[
+                    const SizedBox(height: 1),
+                    Text(
+                      categoryName!,
+                      style: TextStyle(fontSize: 12, color: muted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              weight,
+              style: TextStyle(
+                fontSize: 13,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: AppColors.textSecondary.withValues(alpha: 0.78),
+              ),
+            ),
+          ],
         ),
       ),
     );

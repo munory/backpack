@@ -32,7 +32,7 @@ Future<void> startImport(BuildContext context) async {
 
   final ImportTable table;
   try {
-    table = readImportTable(await file.readAsBytes(), file.name);
+    table = await readImportTableAsync(await file.readAsBytes(), file.name);
     if (table.rows.isEmpty) throw const FormatException('empty');
   } catch (_) {
     messenger.showSnackBar(SnackBar(content: Text(l.importReadError)));

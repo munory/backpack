@@ -164,6 +164,23 @@ class ItemStatusLine extends StatelessWidget {
 
 enum _WeightModifierShape { shirt, flame }
 
+/// Outlined shirt glyph used to identify worn items (both inline on rows and
+/// as the badge icon of the Dashboard's "На себе" card).
+class WornShirtIcon extends StatelessWidget {
+  const WornShirtIcon({super.key, this.size = 16, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _WeightModifierPainter(_WeightModifierShape.shirt, color: color),
+    );
+  }
+}
+
 class _WeightModifierIcon extends StatelessWidget {
   const _WeightModifierIcon({required this.shape, required this.color});
 

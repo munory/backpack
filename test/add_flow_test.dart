@@ -298,4 +298,41 @@ void main() {
     final saved = await tester.runAsync(() => db.select(db.items).getSingle());
     expect((saved?.name, saved?.weightGrams, saved?.productLink), ('Палатка Cloud Up 2', 1450, 'https://ozon.ru/t/tent123'));
   });
+
+  testWidgets('sharing a marketplace title with weight trims the name and pre-fills weight', (tester) async {
+    const channel = MethodChannel('com.munory.backpack/share');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'consumeInitialShare') {
+        return {
+          'text': 'Клубника сушеная натуральная 500 гр https://ozon.ru/t/BX8b8RI',
+          'subject': null,
+        };
+      }
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+
+    container.dispose();
+    container = ProviderContainer(overrides: [
+      databaseProvider.overrideWithValue(db),
+      productPageLoaderProvider.overrideWithValue((_) async => (suggestion: null, accessDenied: true)),
+    ]);
+
+    await pumpApp(tester, tab: 0);
+
+    expect(find.text('Клубника сушеная натуральная'), findsOneWidget);
+    expect(find.text('500'), findsOneWidget);
+    expect(find.text('https://ozon.ru/t/BX8b8RI'), findsOneWidget);
+
+    final form = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.byType(PrimaryButton), 300, scrollable: form);
+    await tester.tap(find.byType(PrimaryButton));
+    await settle(tester);
+
+    final saved = await tester.runAsync(() => db.select(db.items).getSingle());
+    expect(
+      (saved?.name, saved?.weightGrams, saved?.productLink),
+      ('Клубника сушеная натуральная', 500, 'https://ozon.ru/t/BX8b8RI'),
+    );
+  });
 }

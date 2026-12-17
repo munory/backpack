@@ -1,4 +1,8 @@
+import 'dart:isolate';
+import 'dart:typed_data';
+
 import 'package:backpack/data/database.dart';
+import 'package:backpack/features/data_transfer/gear_import.dart';
 import 'package:backpack/features/data_transfer/gear_xlsx.dart';
 import 'package:backpack/l10n/app_localizations.dart';
 import 'package:excel/excel.dart' as xl;
@@ -60,5 +64,25 @@ void main() {
     final rows = roundTrip([item(1, 'Котелок', 200, categoryId: 1)], WeightUnit.imperial);
     expect(rows[0][6].toString(), 'Вес за шт., унц.');
     expect((rows[1][6] as xl.DoubleCellValue).value, 7.05);
+  });
+
+  test('buildGearXlsxAsync and readImportTableAsync run safely in background isolates', () async {
+    // Keep an unsendable object in this lexical scope to prove neither helper
+    // captures the caller's closure frame into Isolate.run().
+    final unsendable = ReceivePort();
+    addTearDown(unsendable.close);
+
+    final bytes = await buildGearXlsxAsync(
+      items: [item(1, 'Котелок', 120, categoryId: 1, quantity: 2)],
+      categories: const [kitchen],
+      unit: WeightUnit.metric,
+      localeName: 'ru',
+    );
+    expect(bytes, isNotEmpty);
+
+    final table = await readImportTableAsync(Uint8List.fromList(bytes), 'backpack.xlsx');
+    expect(table.headers.first, 'Название');
+    expect(table.rows.single.cells.first, 'Котелок');
+    expect(unsendable.sendPort, isNotNull);
   });
 }

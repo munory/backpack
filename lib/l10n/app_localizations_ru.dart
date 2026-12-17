@@ -322,7 +322,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get productLinkOpenFailed => 'Не удалось открыть ссылку';
 
   @override
-  String get consumableHint => 'Входит в общий вес, исключается из базового';
+  String get consumableHint => 'Входит в вес рюкзака, исключается из базового';
 
   @override
   String get weightRoleLabel => 'В расчёте веса';
@@ -332,7 +332,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String wornOnYou(String weight) {
-    return '+ $weight надето на тебе';
+    return 'На себе: $weight';
   }
 
   @override
@@ -358,10 +358,44 @@ class AppLocalizationsRu extends AppLocalizations {
   String get removeFromTrip => 'Убрать из похода';
 
   @override
-  String get totalWeight => 'Общий вес';
+  String get totalWeight => 'В рюкзаке';
 
   @override
   String get baseWeight => 'Базовый';
+
+  @override
+  String get emptyBaseWeight =>
+      'В базовом весе пока пусто — все вещи относятся к еде, воде, расходникам или надеты.';
+
+  @override
+  String get shareTripList => 'Поделиться списком похода';
+
+  @override
+  String get shareTripTitle => 'Поделиться списком';
+
+  @override
+  String get copy => 'Скопировать';
+
+  @override
+  String get copied => 'Список скопирован';
+
+  @override
+  String inPackSummary(String weight) {
+    return 'В рюкзаке: $weight';
+  }
+
+  @override
+  String baseSummary(String weight) {
+    return 'Базовый: $weight';
+  }
+
+  @override
+  String wornSummary(String weight) {
+    return 'На себе: $weight';
+  }
+
+  @override
+  String get consumableTag => 'расходник';
 
   @override
   String get packingChecklist => 'Чек-лист сборов';
@@ -707,6 +741,18 @@ class AppLocalizationsRu extends AppLocalizations {
   String version(String version) {
     return 'Версия $version';
   }
+
+  @override
+  String get watchIntro => 'Показать заставку';
+
+  @override
+  String get introPrompt => 'Пора в поход?';
+
+  @override
+  String get introAction => 'В путь';
+
+  @override
+  String get introSkip => 'Пропустить';
 
   @override
   String get clearAllData => 'Очистить все данные';
@@ -1071,4 +1117,45 @@ class AppLocalizationsRu extends AppLocalizations {
   String deleteItemsTitle(String items) {
     return 'Удалить $items?';
   }
+
+  @override
+  String get startSetupTitle => 'Настроим инвентарь';
+
+  @override
+  String get startSetupSubtitle =>
+      'Отметь нужные категории — их всегда можно изменить или удалить.';
+
+  @override
+  String get startSetupRecommended => 'Рекомендуемые категории';
+
+  @override
+  String get startSetupSelectAll => 'Выбрать все';
+
+  @override
+  String get startSetupClearAll => 'Снять все';
+
+  @override
+  String startSetupCreateCategories(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Создать $count категории',
+      many: 'Создать $count категорий',
+      few: 'Создать $count категории',
+      one: 'Создать $count категорию',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get startSetupStartEmpty => 'Начать с пустого списка';
+
+  @override
+  String get startSetupImport => 'Импортировать из файла (LighterPack / Excel)';
+
+  @override
+  String get startSetupUnitsMetric => 'г, кг';
+
+  @override
+  String get startSetupUnitsImperial => 'oz, lb';
 }

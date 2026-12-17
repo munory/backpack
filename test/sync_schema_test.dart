@@ -149,6 +149,11 @@ void main() {
           condition INTEGER NOT NULL, pack_type INTEGER NULL,
           quantity INTEGER NOT NULL DEFAULT 1, worn INTEGER NOT NULL DEFAULT 0,
           uuid TEXT NOT NULL, updated_at INTEGER NOT NULL);
+        CREATE TABLE app_settings (id INTEGER NOT NULL DEFAULT 1 PRIMARY KEY,
+          active_trip_id INTEGER NULL, theme_mode INTEGER NOT NULL DEFAULT 0,
+          language INTEGER NOT NULL DEFAULT 0, weight_unit INTEGER NULL,
+          confirm_item_delete INTEGER NOT NULL DEFAULT 1);
+        INSERT INTO app_settings (id) VALUES (1);
         INSERT INTO categories (id, name, pack_type, uuid, updated_at)
           VALUES (1, 'Kitchen', 1, 'starter-from-before', 42);
         INSERT INTO categories (id, name, parent_id, pack_type, uuid, updated_at)
@@ -183,5 +188,27 @@ void main() {
     await old.updateCategory(id: 1, parentId: null, packType: PackType.gear, color: 'sage');
     expect(await old.customSelect('SELECT id FROM category_update_log').get(), isNotEmpty);
     expect((await (old.select(old.categories)..where((c) => c.id.equals(1))).getSingle()).updatedAt, 43);
+  });
+
+  test('upgrading from schema 27 adds hasSeenIntro defaulting to false', () async {
+    final old = AppDatabase.forTesting(NativeDatabase.memory(setup: (raw) {
+      raw.execute('''
+        CREATE TABLE app_settings (id INTEGER NOT NULL DEFAULT 1 PRIMARY KEY,
+          active_trip_id INTEGER NULL, theme_mode INTEGER NOT NULL DEFAULT 0,
+          language INTEGER NOT NULL DEFAULT 0, weight_unit INTEGER NULL,
+          confirm_item_delete INTEGER NOT NULL DEFAULT 1);
+        INSERT INTO app_settings (id, theme_mode, confirm_item_delete) VALUES (1, 2, 0);
+        PRAGMA user_version = 27;
+      ''');
+    }));
+    addTearDown(old.close);
+
+    final settings = await old.select(old.appSettings).getSingle();
+    expect(settings.themeMode, AppThemeMode.dark);
+    expect(settings.confirmItemDelete, isFalse);
+    expect(settings.hasSeenIntro, isFalse);
+
+    await old.markIntroSeen();
+    expect((await old.select(old.appSettings).getSingle()).hasSeenIntro, isTrue);
   });
 }

@@ -17,7 +17,11 @@ import 'data/database.dart';
 import 'data/providers.dart';
 import 'features/add_item/add_item_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
+import 'features/data_transfer/import_screen.dart';
 import 'features/gear_list/gear_list_screen.dart';
+import 'features/intro/everyday_splash_screen.dart';
+import 'features/intro/first_launch_intro_screen.dart';
+import 'features/intro/start_setup_screen.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/trips/trips_screen.dart';
 import 'sync/sync_controller.dart';
@@ -39,7 +43,10 @@ void main() async {
   runApp(
     ProviderScope(
       overrides: [databaseProvider.overrideWithValue(db)],
-      child: const BackpackApp(),
+      child: BackpackApp(
+        showLaunchFlow: true,
+        initialHasSeenIntro: settings.hasSeenIntro,
+      ),
     ),
   );
 }
@@ -62,7 +69,17 @@ void _registerFontLicenses() {
 /// [WidgetsBindingObserver] and forcing a `setState` on change is what
 /// actually gets every descendant to rebuild and re-read the new colors.
 class BackpackApp extends StatefulWidget {
-  const BackpackApp({super.key});
+  const BackpackApp({
+    super.key,
+    this.showLaunchFlow = false,
+    this.initialHasSeenIntro = true,
+  });
+
+  /// True in [main] so real launches show the first-launch intro or everyday
+  /// splash; false by default so widget tests mounting `const BackpackApp()`
+  /// land straight on [HomeShell].
+  final bool showLaunchFlow;
+  final bool initialHasSeenIntro;
 
   @override
   State<BackpackApp> createState() => _BackpackAppState();
@@ -111,7 +128,82 @@ class _BackpackAppState extends State<BackpackApp> with WidgetsBindingObserver {
       // reference on every rebuild, and Flutter skips rebuilding a child
       // entirely when it's handed the identical widget instance again, which
       // would defeat the observer above.
-      home: HomeShell(),
+      home: widget.showLaunchFlow
+          ? _LaunchGate(initialHasSeenIntro: widget.initialHasSeenIntro)
+          : HomeShell(),
+    );
+  }
+}
+
+/// Coordinates startup once per launch:
+/// - First launch (`!initialHasSeenIntro`): plays the 8.6 s V8.2 intro; if the
+///   closet has zero items, follows with the one-time [StartSetupScreen] before
+///   entering [HomeShell]. Existing installs with items skip straight to
+///   [HomeShell] and save `hasSeenIntro = true`.
+/// - Returning launch: overlays the ~0.9 s everyday patch splash on [HomeShell].
+enum _LaunchStage { intro, setup, home }
+
+class _LaunchGate extends ConsumerStatefulWidget {
+  const _LaunchGate({required this.initialHasSeenIntro});
+
+  final bool initialHasSeenIntro;
+
+  @override
+  ConsumerState<_LaunchGate> createState() => _LaunchGateState();
+}
+
+class _LaunchGateState extends ConsumerState<_LaunchGate> {
+  late _LaunchStage _stage =
+      widget.initialHasSeenIntro ? _LaunchStage.home : _LaunchStage.intro;
+  bool _advancingIntro = false;
+  bool _launchImportOnHome = false;
+
+  Future<void> _finishIntro() async {
+    if (_stage != _LaunchStage.intro || _advancingIntro) return;
+    _advancingIntro = true;
+    final db = ref.read(databaseProvider);
+    final hasItems = (await (db.select(db.items)..limit(1)).get()).isNotEmpty;
+    if (!mounted) return;
+    if (hasItems) {
+      unawaited(db.markIntroSeen());
+      setState(() => _stage = _LaunchStage.home);
+    } else {
+      setState(() => _stage = _LaunchStage.setup);
+    }
+  }
+
+  void _finishSetup({required bool launchImport}) {
+    if (_stage != _LaunchStage.setup) return;
+    setState(() {
+      _launchImportOnHome = launchImport;
+      _stage = _LaunchStage.home;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.initialHasSeenIntro) {
+      // Not `const` so theme/language rebuilds propagate straight to HomeShell.
+      return EverydaySplashScreen(child: HomeShell());
+    }
+    return AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 360),
+      child: switch (_stage) {
+        _LaunchStage.intro => FirstLaunchIntroScreen(
+            key: const ValueKey('first-launch-intro'),
+            onComplete: _finishIntro,
+          ),
+        _LaunchStage.setup => StartSetupScreen(
+            key: const ValueKey('start-setup'),
+            onComplete: _finishSetup,
+          ),
+        _LaunchStage.home => HomeShell(
+            key: const ValueKey('home-shell'),
+            startImportOnMount: _launchImportOnHome,
+          ),
+      },
     );
   }
 }
@@ -120,7 +212,10 @@ const _wideNavigationWidth = 600.0;
 const _wideNavigationRowWidth = 480.0;
 
 class HomeShell extends ConsumerStatefulWidget {
-  const HomeShell({super.key});
+  const HomeShell({super.key, this.startImportOnMount = false});
+
+  /// True right after tapping "Импортировать из файла" on [StartSetupScreen].
+  final bool startImportOnMount;
 
   @override
   ConsumerState<HomeShell> createState() => _HomeShellState();
@@ -135,6 +230,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     final receiver = ref.read(shareReceiverProvider);
     _shareSub = receiver.stream.listen(_handleShare);
     unawaited(receiver.start());
+    if (widget.startImportOnMount) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(startImport(context));
+      });
+    }
   }
 
   @override
@@ -152,6 +252,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         builder: (_) => AddItemScreen(
           initialSharedLink: draft.link.toString(),
           initialSharedName: draft.title,
+          initialSharedWeightGrams: draft.weightGrams,
           autoFetchFromLink: true,
         ),
       ),

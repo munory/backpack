@@ -1,4 +1,7 @@
+import 'dart:isolate';
+
 import 'package:excel/excel.dart' as xl;
+import 'package:flutter/widgets.dart' show Locale;
 
 import '../../common/l10n.dart';
 import '../../common/weight_format.dart';
@@ -73,4 +76,25 @@ List<int> buildGearXlsx({
     sheet.setColumnWidth(c, widths[c]);
   }
   return excel.encode()!;
+}
+
+/// Runs [buildGearXlsx] in a background isolate so large spreadsheets never
+/// block the UI thread. Kept top-level so the isolate closure never captures
+/// a widget's [BuildContext] or [AppDatabase].
+Future<List<int>> buildGearXlsxAsync({
+  required List<Item> items,
+  required List<Category> categories,
+  required WeightUnit unit,
+  required String localeName,
+}) {
+  final itemsCopy = List<Item>.of(items);
+  final categoriesCopy = List<Category>.of(categories);
+  return Isolate.run(
+    () => buildGearXlsx(
+      items: itemsCopy,
+      categories: categoriesCopy,
+      unit: unit,
+      l: lookupAppLocalizations(Locale(localeName)),
+    ),
+  );
 }

@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:excel/excel.dart' as xl;
@@ -31,6 +33,13 @@ class ImportTable {
 
 List<ImportRow> _nonEmptyRows(Iterable<ImportRow> rows) =>
     rows.where((row) => row.cells.any((cell) => cell.trim().isNotEmpty)).toList();
+
+/// Reads a .csv or .xlsx file in a background isolate so large spreadsheets
+/// don't block the UI thread. Kept top-level so the isolate closure never
+/// captures a caller's [BuildContext] or [NavigatorState].
+Future<ImportTable> readImportTableAsync(Uint8List bytes, String fileName) {
+  return Isolate.run(() => readImportTable(bytes, fileName));
+}
 
 /// Reads a .csv or .xlsx file. Throws [FormatException] for anything else
 /// or a file with no rows at all.

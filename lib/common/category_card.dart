@@ -23,6 +23,22 @@ class CategorySection {
   final List<Item> items;
 }
 
+Map<int?, List<Category>> groupCategoriesByParent(List<Category> categories) {
+  final map = <int?, List<Category>>{};
+  for (final c in categories) {
+    map.putIfAbsent(c.parentId, () => []).add(c);
+  }
+  return map;
+}
+
+Map<int?, List<Item>> groupItemsByCategory(List<Item> items) {
+  final map = <int?, List<Item>>{};
+  for (final i in items) {
+    map.putIfAbsent(i.categoryId, () => []).add(i);
+  }
+  return map;
+}
+
 /// The subcategories under [root], parents before children. Empty ones are
 /// left out unless [keepEmpty]: Инвентарь needs them, so they can be edited
 /// or deleted; a trip only shows what's packed.
@@ -31,11 +47,15 @@ List<CategorySection> categorySections(
   List<Category> categories,
   List<Item> items, {
   bool keepEmpty = false,
+  Map<int?, List<Category>>? childrenByParent,
+  Map<int?, List<Item>>? itemsByCategory,
 }) {
+  final childrenOf = childrenByParent ?? groupCategoriesByParent(categories);
+  final groupedItems = itemsByCategory ?? groupItemsByCategory(items);
   final sections = <CategorySection>[];
   void visit(int parentId, int depth) {
-    for (final c in categories.where((c) => c.parentId == parentId)) {
-      final own = items.where((i) => i.categoryId == c.id).toList();
+    for (final c in childrenOf[parentId] ?? const <Category>[]) {
+      final own = groupedItems[c.id] ?? const <Item>[];
       if (keepEmpty || own.isNotEmpty) {
         sections.add(CategorySection(category: c, depth: depth, items: own));
       }

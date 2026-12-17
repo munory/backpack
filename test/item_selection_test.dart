@@ -54,7 +54,7 @@ void main() {
   Future<List<String>> itemNames(WidgetTester tester) =>
       run(tester, () async => [for (final i in await db.select(db.items).get()) i.name]..sort());
 
-  Future<void> pumpScreen(WidgetTester tester, Widget screen, {ThemeData? theme}) async {
+  Future<void> pumpScreen(WidgetTester tester, Widget screen, {ThemeData? theme, String expandTitle = 'Кухня'}) async {
     // Phone-shaped: tall enough for the list and the selection panel.
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.5;
@@ -70,7 +70,7 @@ void main() {
       ),
     ));
     await settle(tester);
-    await tester.tap(find.text('Кухня'));
+    await tester.tap(find.text(expandTitle));
     await tester.pumpAndSettle();
   }
 
@@ -181,6 +181,8 @@ void main() {
     tester.view.physicalSize = const Size(800, 2400);
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('2 из 3'), 200);
     await tester.pumpAndSettle();
 
     final shirt = find.byTooltip('Надето на мне');

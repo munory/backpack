@@ -331,7 +331,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String wornOnYou(String weight) {
-    return '+ $weight worn';
+    return 'Worn: $weight';
   }
 
   @override
@@ -357,10 +357,44 @@ class AppLocalizationsEn extends AppLocalizations {
   String get removeFromTrip => 'Remove from trip';
 
   @override
-  String get totalWeight => 'Total';
+  String get totalWeight => 'In pack';
 
   @override
   String get baseWeight => 'Base';
+
+  @override
+  String get emptyBaseWeight =>
+      'Base weight is empty — everything is food, water, consumable, or worn.';
+
+  @override
+  String get shareTripList => 'Share trip list';
+
+  @override
+  String get shareTripTitle => 'Share list';
+
+  @override
+  String get copy => 'Copy';
+
+  @override
+  String get copied => 'List copied';
+
+  @override
+  String inPackSummary(String weight) {
+    return 'Pack: $weight';
+  }
+
+  @override
+  String baseSummary(String weight) {
+    return 'Base: $weight';
+  }
+
+  @override
+  String wornSummary(String weight) {
+    return 'Worn: $weight';
+  }
+
+  @override
+  String get consumableTag => 'consumable';
 
   @override
   String get packingChecklist => 'Packing checklist';
@@ -698,6 +732,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String version(String version) {
     return 'Version $version';
   }
+
+  @override
+  String get watchIntro => 'Watch intro';
+
+  @override
+  String get introPrompt => 'Time for the trail?';
+
+  @override
+  String get introAction => 'Hit the trail';
+
+  @override
+  String get introSkip => 'Skip';
 
   @override
   String get clearAllData => 'Delete all data';
@@ -1065,4 +1111,43 @@ class AppLocalizationsEn extends AppLocalizations {
   String deleteItemsTitle(String items) {
     return 'Delete $items?';
   }
+
+  @override
+  String get startSetupTitle => 'Set up your inventory';
+
+  @override
+  String get startSetupSubtitle =>
+      'Pick the categories you want — you can always rename or remove them.';
+
+  @override
+  String get startSetupRecommended => 'Recommended categories';
+
+  @override
+  String get startSetupSelectAll => 'Select all';
+
+  @override
+  String get startSetupClearAll => 'Clear all';
+
+  @override
+  String startSetupCreateCategories(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Create $count categories',
+      one: 'Create $count category',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get startSetupStartEmpty => 'Start with an empty list';
+
+  @override
+  String get startSetupImport => 'Import from file (LighterPack / Excel)';
+
+  @override
+  String get startSetupUnitsMetric => 'g, kg';
+
+  @override
+  String get startSetupUnitsImperial => 'oz, lb';
 }

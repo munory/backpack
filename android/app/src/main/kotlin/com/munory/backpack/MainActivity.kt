@@ -1,6 +1,8 @@
 package com.munory.backpack
 
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -9,6 +11,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var shareChannel: MethodChannel? = null
     private var pendingShare: Map<String, String?>? = null
+    private var introPlayer: MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,6 +30,76 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, INTRO_AUDIO_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "play" -> {
+                    playIntroAudio()
+                    result.success(null)
+                }
+                "stop" -> {
+                    stopIntroAudio()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    override fun onPause() {
+        stopIntroAudio()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        stopIntroAudio()
+        super.onDestroy()
+    }
+
+    private fun playIntroAudio() {
+        stopIntroAudio()
+        try {
+            val afd = resources.openRawResourceFd(R.raw.intro_v8) ?: return
+            val player = MediaPlayer()
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            afd.close()
+            player.setOnPreparedListener { mp ->
+                if (introPlayer === mp) {
+                    try { mp.start() } catch (_: Exception) {}
+                } else {
+                    try { mp.release() } catch (_: Exception) {}
+                }
+            }
+            player.setOnCompletionListener { mp ->
+                if (introPlayer === mp) introPlayer = null
+                try { mp.release() } catch (_: Exception) {}
+            }
+            player.setOnErrorListener { mp, _, _ ->
+                if (introPlayer === mp) introPlayer = null
+                try { mp.release() } catch (_: Exception) {}
+                true
+            }
+            introPlayer = player
+            player.prepareAsync()
+        } catch (_: Exception) {
+            stopIntroAudio()
+        }
+    }
+
+    private fun stopIntroAudio() {
+        val player = introPlayer ?: return
+        introPlayer = null
+        try {
+            if (player.isPlaying) player.stop()
+        } catch (_: Exception) {}
+        try {
+            player.release()
+        } catch (_: Exception) {}
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -51,5 +124,6 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val SHARE_CHANNEL = "com.munory.backpack/share"
+        private const val INTRO_AUDIO_CHANNEL = "com.munory.backpack/intro_audio"
     }
 }

@@ -149,7 +149,7 @@
   "consumableHint": "Counts toward total pack weight and is excluded from base weight",
   "weightRoleLabel": "Pack weight",
   "inBackpack": "In backpack",
-  "wornOnYou": "+ {weight} worn",
+  "wornOnYou": "Worn: {weight}",
   "@wornOnYou": {
     "placeholders": {
       "weight": {
@@ -164,8 +164,20 @@
   "wornColumn": "Worn",
   "yes": "Yes",
   "removeFromTrip": "Remove from trip",
-  "totalWeight": "Total",
+  "totalWeight": "In pack",
   "baseWeight": "Base",
+  "emptyBaseWeight": "Base weight is empty — everything is food, water, consumable, or worn.",
+  "shareTripList": "Share trip list",
+  "shareTripTitle": "Share list",
+  "copy": "Copy",
+  "copied": "List copied",
+  "inPackSummary": "Pack: {weight}",
+  "@inPackSummary": {"placeholders": {"weight": {"type": "String"}}},
+  "baseSummary": "Base: {weight}",
+  "@baseSummary": {"placeholders": {"weight": {"type": "String"}}},
+  "wornSummary": "Worn: {weight}",
+  "@wornSummary": {"placeholders": {"weight": {"type": "String"}}},
+  "consumableTag": "consumable",
   "packingChecklist": "Packing checklist",
   "packDone": "All packed",
   "packingSubtitle": "Tick off what's already in your pack",
@@ -358,6 +370,10 @@
       }
     }
   },
+  "watchIntro": "Watch intro",
+  "introPrompt": "Time for the trail?",
+  "introAction": "Hit the trail",
+  "introSkip": "Skip",
   "clearAllData": "Delete all data",
   "clearAllTitle": "Delete all data?",
   "clearAllBody": "All items, categories and trips will be deleted for good. Your settings stay.",
@@ -524,6 +540,23 @@
   "move": "Move",
   "moveToCategory": "Move to category",
   "deleteItemsTitle": "Delete {items}?",
+  "startSetupTitle": "Set up your inventory",
+  "startSetupSubtitle": "Pick the categories you want — you can always rename or remove them.",
+  "startSetupRecommended": "Recommended categories",
+  "startSetupSelectAll": "Select all",
+  "startSetupClearAll": "Clear all",
+  "startSetupCreateCategories": "{count, plural, one{Create {count} category} other{Create {count} categories}}",
+  "@startSetupCreateCategories": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "startSetupStartEmpty": "Start with an empty list",
+  "startSetupImport": "Import from file (LighterPack / Excel)",
+  "startSetupUnitsMetric": "g, kg",
+  "startSetupUnitsImperial": "oz, lb",
   "@selectedCount": {
     "placeholders": {
       "count": {

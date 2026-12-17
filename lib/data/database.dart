@@ -249,6 +249,11 @@ class AppSettings extends Table {
   /// always asked about — too much goes with them.
   BoolColumn get confirmItemDelete => boolean().withDefault(const Constant(true))();
 
+  /// Shown the first-launch intro once on this device? Kept device-local
+  /// (never synced) and preserved across "Очистить все данные"; the user can
+  /// always replay the intro from Профиль → О приложении.
+  BoolColumn get hasSeenIntro => boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -266,7 +271,7 @@ class AppDatabase extends _$AppDatabase {
   final String seedLanguage;
 
   @override
-  int get schemaVersion => 27;
+  int get schemaVersion => 28;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -383,6 +388,9 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 27) {
             await m.addColumn(items, items.productLink);
+          }
+          if (from < 28) {
+            await m.addColumn(appSettings, appSettings.hasSeenIntro);
           }
         },
       );
@@ -749,6 +757,61 @@ class AppDatabase extends _$AppDatabase {
     return update(appSettings).write(AppSettingsCompanion(weightUnit: Value(unit)));
   }
 
+  Future<void> markIntroSeen() {
+    return update(appSettings).write(const AppSettingsCompanion(hasSeenIntro: Value(true)));
+  }
+
+  /// Applies the user's choice from the first-launch starter categories screen.
+  /// Only operates when the gear closet has zero items so an existing user's
+  /// data can never be touched. Keeps already-seeded categories that remain
+  /// selected, removes unselected empty starters, and inserts any missing ones.
+  Future<void> applyStarterCategories(
+    Set<StarterCategory> selected, {
+    required String language,
+  }) {
+    return transaction(() async {
+      final hasItems = (await (select(items)..limit(1)).get()).isNotEmpty;
+      if (hasItems) return;
+
+      final existing = await select(categories).get();
+      final kept = <StarterCategory>{};
+      for (final category in existing) {
+        final key = category.starterKey;
+        if (key == null) continue;
+        if (selected.contains(key)) {
+          kept.add(key);
+        } else {
+          await (delete(categories)..where((c) => c.id.equals(category.id))).go();
+        }
+      }
+
+      final missing = [for (final s in StarterCategory.values) if (selected.contains(s) && !kept.contains(s)) s];
+      if (missing.isEmpty) return;
+
+      final l = lookupAppLocalizations(Locale(language == 'ru' ? 'ru' : 'en'));
+      const specs = {
+        StarterCategory.packs: (PackType.gear, 'backpack', 'terracotta'),
+        StarterCategory.sleep: (PackType.gear, 'sleep', 'plum'),
+        StarterCategory.kitchen: (PackType.gear, 'kitchen', 'mustard'),
+        StarterCategory.clothing: (PackType.gear, 'clothing', 'sage'),
+        StarterCategory.food: (PackType.food, 'food', 'terracotta'),
+        StarterCategory.water: (PackType.water, 'water', 'teal'),
+      };
+      for (final starter in missing) {
+        final (packType, icon, color) = specs[starter]!;
+        await into(categories).insert(
+          CategoriesCompanion.insert(
+            name: starter.label(l),
+            starterKey: Value(starter),
+            packType: packType,
+            icon: Value(icon),
+            color: Value(color),
+          ),
+        );
+      }
+    });
+  }
+
   /// Adds an item to the master gear closet. Not tied to any trip — packing
   /// it for a specific trip is a separate, later action. [categoryId] is
   /// optional; when omitted, [packType] is what makes it count correctly.
@@ -935,6 +998,13 @@ LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     final dir = await getApplicationDocumentsDirectory();
     final file = File(p.join(dir.path, 'backpack.sqlite'));
-    return NativeDatabase.createInBackground(file);
+    return NativeDatabase.createInBackground(
+      file,
+      setup: (db) {
+        db.execute('PRAGMA journal_mode = WAL;');
+        db.execute('PRAGMA synchronous = NORMAL;');
+        db.execute('PRAGMA busy_timeout = 5000;');
+      },
+    );
   });
 }

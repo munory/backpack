@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -58,8 +59,18 @@ Future<ProductPageResult> _readPage(http.Client client, Uri address) async {
   }
   final bytes = buffer.takeBytes();
   final charset = _charsetFromHeader(contentType);
-  final suggestion = readProductPage(bytes, charset: charset);
-  if (suggestion == null && _looksLikeBotChallenge(bytes, charset: charset)) {
+  return _parseProductPageInIsolate(bytes, charset: charset);
+}
+
+/// Top-level so the isolate closure never captures the caller's [http.Client].
+Future<ProductPageResult> _parseProductPageInIsolate(Uint8List bytes, {String? charset}) {
+  return Isolate.run(() => _parseProductPageBytes(bytes, charset: charset));
+}
+
+ProductPageResult _parseProductPageBytes(Uint8List bytes, {String? charset}) {
+  final page = html.parse(_decodeHtmlBytes(bytes, charset: charset));
+  final suggestion = _readProductDocument(page);
+  if (suggestion == null && _looksLikeBotChallengeDocument(page)) {
     return (suggestion: null, accessDenied: true);
   }
   return (suggestion: suggestion, accessDenied: false);
@@ -114,8 +125,7 @@ final _challengePattern = RegExp(
   caseSensitive: false,
 );
 
-bool _looksLikeBotChallenge(List<int> bytes, {String? charset}) {
-  final page = html.parse(_decodeHtmlBytes(bytes, charset: charset));
+bool _looksLikeBotChallengeDocument(Document page) {
   final title = page.querySelector('title')?.text.trim() ?? '';
   if (_challengePattern.hasMatch(title)) return true;
   final body = page.body?.text.trim() ?? '';
@@ -125,6 +135,10 @@ bool _looksLikeBotChallenge(List<int> bytes, {String? charset}) {
 
 ProductPageSuggestion? readProductPage(List<int> bytes, {String? charset}) {
   final page = html.parse(_decodeHtmlBytes(bytes, charset: charset));
+  return _readProductDocument(page);
+}
+
+ProductPageSuggestion? _readProductDocument(Document page) {
   final products = <Map<String, dynamic>>[];
   var containsVariants = false;
 
